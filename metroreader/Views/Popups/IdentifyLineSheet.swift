@@ -17,9 +17,13 @@ struct IdentifyLineSheet: View {
     let providerId: Int
     let routeNumber: Int
     let mode: String
+    /// Instant de la validation, pour juger si la position du scan dit encore
+    /// où l'on était.
+    var eventDate: Date?
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var journal = ManualEntries.shared
+    @ObservedObject private var gps = LocationProvider.shared
 
     @State private var recherche = ""
     @State private var toutesLesLignes = false
@@ -63,12 +67,47 @@ struct IdentifyLineSheet: View {
                     Text("Aucune ligne du référentiel ne porte ce numéro de course chez cet exploitant. En la nommant, tu l'ajoutes au journal, consultable depuis Réglages › Données.")
                 }
 
+                if let releve = gps.fix(for: eventDate) {
+                    let proches = LignesProches.autour(releve.position, mode: mode, routeNumber: routeNumber)
+                    Section {
+                        if proches.isEmpty {
+                            Text("Aucune ligne connue à moins de 400 m")
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(proches) { p in
+                            Button {
+                                enregistrer(nom: p.ligne.name, publicId: p.ligne.public_id,
+                                            fond: p.ligne.background_color, texte: p.ligne.text_color,
+                                            source: .gps)
+                            } label: {
+                                HStack {
+                                    PastilleLigne(p.ligne)
+                                    if p.porteLeNumero {
+                                        Text("course \(routeNumber)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Text(p.distance.courte)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Lignes autour de toi au scan")
+                    } footer: {
+                        Text("Les lignes qui desservent un arrêt à moins de 400 m de la position relevée pendant le scan. Celle qui porte le numéro annoncé vient en tête.")
+                    }
+                }
+
                 if !dejaNommees.isEmpty {
                     Section("Lignes que tu as déjà nommées") {
                         ForEach(dejaNommees) { entry in
                             Button {
                                 enregistrer(nom: entry.name, publicId: entry.publicId,
-                                            fond: entry.backgroundColor, texte: entry.textColor)
+                                            fond: entry.backgroundColor, texte: entry.textColor,
+                                            source: .ligne)
                             } label: {
                                 HStack {
                                     PastilleLigne(nom: entry.name, mode: entry.mode,
@@ -90,7 +129,8 @@ struct IdentifyLineSheet: View {
                     ForEach(candidats, id: \.public_id) { ligne in
                         Button {
                             enregistrer(nom: ligne.name, publicId: ligne.public_id,
-                                        fond: ligne.background_color, texte: ligne.text_color)
+                                        fond: ligne.background_color, texte: ligne.text_color,
+                                        source: .ligne)
                         } label: {
                             HStack {
                                 PastilleLigne(ligne)
@@ -117,7 +157,8 @@ struct IdentifyLineSheet: View {
                 Section {
                     TextField("Nom de la ligne", text: $saisieLibre)
                     Button("Enregistrer ce nom") {
-                        enregistrer(nom: saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines))
+                        enregistrer(nom: saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    source: .manuelle)
                     }
                     .disabled(saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
@@ -141,7 +182,8 @@ struct IdentifyLineSheet: View {
 
     private func enregistrer(nom: String, publicId: String? = nil,
                              fond: String = LineEntry.defaultBackground,
-                             texte: String = LineEntry.defaultText) {
+                             texte: String = LineEntry.defaultText,
+                             source: SourceSaisie) {
         guard !nom.isEmpty else { return }
         journal.save(LineEntry(
             id: UUID(),
@@ -152,7 +194,8 @@ struct IdentifyLineSheet: View {
             name: nom,
             publicId: publicId,
             backgroundColor: fond,
-            textColor: texte
+            textColor: texte,
+            source: source
         ))
         dismiss()
     }

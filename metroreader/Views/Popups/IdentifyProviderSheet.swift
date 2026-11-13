@@ -149,7 +149,8 @@ struct IdentifyProviderSheet: View {
                       network: forme == .dsp ? reseau.trimmed.nilIfEmpty : nil,
                       operatorName: forme == .dsp ? exploitant.trimmed.nilIfEmpty : nil,
                       dsp: forme == .dsp ? Int(dsp.trimmed) : nil,
-                      name: forme == .libelle ? libelle.trimmed.nilIfEmpty : nil)
+                      name: forme == .libelle ? libelle.trimmed.nilIfEmpty : nil,
+                      source: .manuelle)
     }
 
     private func enregistrer() {
