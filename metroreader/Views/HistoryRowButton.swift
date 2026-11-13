@@ -21,6 +21,7 @@ struct HistoryRowButton: View {
 
     var body: some View {
         ligne
+            .ligneDeVisite(record.cardID == CarteDeDemo.cardID ? .ligneDemo : nil)
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 Button(action: onTogglePin) {
                     Label(record.isPinned ? "Désépingler" : "Épingler",

@@ -185,6 +185,21 @@ struct SettingsPageView: View {
                 Text("Les réseaux, lignes et arrêts que tu as identifiés. Partage-les pour enrichir l'app.")
             }
 
+            #if os(iOS)
+            // Derrière le mode debug : la présentation se joue une fois, au
+            // premier lancement.
+            if modeDebug {
+            Section {
+                Button {
+                    Visite.shared.commencer()
+                } label: {
+                    Label("Revoir la présentation", systemImage: "sparkles")
+                }
+            }
+            }
+            
+            #endif
+
             Section {
                 Button(role: .destructive) {
                     showingDeleteAlert = true
