@@ -54,6 +54,11 @@ struct ScanView: View {
     @State private var showingRenameAlert = false
     @State private var newNickname = ""
     @State private var showingImagePicker = false
+    /// Le calculateur ouvert par la visite, sans toucher sa ligne.
+    @State private var calculateurOuvert = false
+    /// L'image de la carte quand la visite a ouvert le choix du design : une
+    /// autre au retour, c'est qu'un design a été choisi.
+    @State private var imageAvantLeChoix: String?
     #if os(iOS)
     @ObservedObject private var actionsDuDuo = ActionsDuDuo.shared
     #endif
@@ -99,6 +104,12 @@ struct ScanView: View {
     // La carte des événements et les libellés d'arrêt suivent le journal des
     // saisies : ce qui vient d'être identifié apparaît sans changer d'écran.
     @ObservedObject private var entries = ManualEntries.shared
+    @ObservedObject private var visite = Visite.shared
+
+    /// La fiche que la visite parcourt : la carte lue sur l'onglet de scan,
+    /// la carte de test dans l'historique.
+    private var surLaCarteLue: Bool { !depuisHistorique }
+    private var surLaCarteDeTest: Bool { depuisHistorique && cardID == CarteDeDemo.cardID }
 
     /// Dort, et dit si la tâche a survécu — faux quand elle a été annulée.
     private func patiente(_ duree: Duration) async -> Bool {
@@ -167,6 +178,46 @@ struct ScanView: View {
             guard !Task.isCancelled else { return }
             voyages = preparation
             voyagesOuverts = true
+        }
+    }
+
+    private static func ancreVisite(_ cible: Visite.Cible) -> String { "visite-\(cible)" }
+
+    private func cibleAAmener(_ etape: Visite.Etape?) -> Visite.Cible? {
+        switch etape {
+        case .contrat where surLaCarteLue: return .contrats
+        case .evenements where surLaCarteLue: return .evenements
+        case .speciaux where surLaCarteLue: return .speciaux
+        case .personnaliser where surLaCarteLue: return .carteImage
+        case .calculateur where surLaCarteDeTest: return .calculateur
+        case .reconstituer where surLaCarteDeTest: return .reconstituer
+        default: return nil
+        }
+    }
+
+    /// Ce que la visite fait faire à la fiche : refermer les voyages pour passer
+    /// au calculateur, les rouvrir pour la carte, ouvrir le renommage.
+
+    /// Ce que la bulle demande à la fiche : renommer ou changer l'image de la
+    /// carte lue, ouvrir le calculateur ou les voyages de la carte de test.
+    private func suivreLaDemande(_ demande: Visite.Demande?) {
+        switch demande {
+        case .renommer where surLaCarteLue:
+            visite.demande = nil
+            newNickname = historyManager.history.first(where: { $0.cardID == cardID })?.nickname ?? ""
+            showingRenameAlert = true
+        case .image where surLaCarteLue:
+            visite.demande = nil
+            imageAvantLeChoix = historyManager.history.first(where: { $0.cardID == cardID })?.imageName
+            showingImagePicker = true
+        case .calculateur where surLaCarteDeTest:
+            visite.demande = nil
+            calculateurOuvert = true
+        case .voyages where surLaCarteDeTest:
+            visite.demande = nil
+            reconstituerLesVoyages()
+        default:
+            break
         }
     }
 
@@ -290,6 +341,7 @@ struct ScanView: View {
                                 }
                             }
                             .onTapGesture(count: 2) { doubleToucherLaCarte() }
+                            .cibleDeVisite(surLaCarteLue ? .carteImage : nil)
                     }
                 }
                 // La carte reprend la course là où l'écran vide l'a laissée :
@@ -309,6 +361,9 @@ struct ScanView: View {
             // Sans contrat ni événement non plus : un pass neuf n'ouvre aucun
             // droit, et le dire est le seul renseignement qu'on ait à donner.
             TimersDeLaCarte(contracts: tagContracts, events: tagEvents, sansValidite: depuisHistorique)
+                // L'en-tête de la carte ne se vise pas : ses minuteurs, juste
+                // dessous, ramenés en bas de l'écran, remontent la liste en haut.
+                .id(Self.ancreVisite(.carteImage))
 
             // Dans l'historique seulement : sur une carte qu'on vient de lire,
             // on regarde son titre, pas ses voyages. La vignette ne montre pas
@@ -348,6 +403,8 @@ struct ScanView: View {
                     }
                     // Les couleurs d'une ligne, pas le bleu d'un bouton.
                     .tint(.primary)
+                    .ligneDeVisite(surLaCarteDeTest ? .reconstituer : nil)
+                    .id(Self.ancreVisite(.reconstituer))
                 }
             }
 
@@ -376,6 +433,8 @@ struct ScanView: View {
                                     isDisabled: isContractDisabled(tagContracts[i])
                                 )
                             }
+                            .ligneDeVisite(surLaCarteLue ? .contrats : nil, morceau: "\(i)")
+                            .id(i == displayedContractsIndices.first ? Self.ancreVisite(.contrats) : nil)
                         }
                     }
                     
@@ -416,6 +475,8 @@ struct ScanView: View {
                         } label: {
                             Label("Calculateur de prix", systemImage: "eurosign.circle")
                         }
+                        .ligneDeVisite(surLaCarteDeTest ? .calculateur : nil)
+                        .id(Self.ancreVisite(.calculateur))
                     }
                 }
             }
@@ -440,6 +501,8 @@ struct ScanView: View {
                             } label: {
                                 EventPreview(eventInfo: tagEvents[i], transition: validations.transition(de: i))
                             }
+                            .ligneDeVisite(surLaCarteLue ? .evenements : nil, morceau: "\(i)")
+                            .id(i == 0 ? Self.ancreVisite(.evenements) : nil)
                         }
                     }
                 }
@@ -462,6 +525,8 @@ struct ScanView: View {
                             } label: {
                                 EventPreview(eventInfo: tagSpecialEvents[i])
                             }
+                            .ligneDeVisite(surLaCarteLue ? .speciaux : nil, morceau: "\(i)")
+                            .id(i == 0 ? Self.ancreVisite(.speciaux) : nil)
                         }
                     }
 
@@ -499,6 +564,30 @@ struct ScanView: View {
         }
         .onAppear {
             if let ancre { defilement.scrollTo(ancre, anchor: .center) }
+            if surLaCarteDeTest { visite.arrive(.carteDemo, puis: .calculateur) }
+            // Revenue au premier plan, la fiche reprend l'étape là où la page
+            // refermée l'a laissée.
+            if let cible = cibleAAmener(visite.etape) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    #if os(iOS)
+                    if CadresDeVisite.shared.amener(cible, siCachee: true) { return }
+                    #endif
+                    withAnimation { defilement.scrollTo(Self.ancreVisite(cible), anchor: .center) }
+                }
+            }
+        }
+        // La visite amène sous les yeux la section dont elle parle. Le trou
+        // file droit vers l'endroit où elle s'arrêtera ; faute de ligne posée,
+        // la liste défile jusqu'à elle et le trou la suit.
+        .onChange(of: visite.etape) { _, etape in
+            guard let cible = cibleAAmener(etape) else { return }
+            #if os(iOS)
+            if CadresDeVisite.shared.amener(cible, enHaut: cible == .carteImage,
+                                            siCachee: surLaCarteDeTest) { return }
+            #endif
+            withAnimation(.easeInOut(duration: 0.4)) {
+                defilement.scrollTo(Self.ancreVisite(cible), anchor: cible == .carteImage ? .bottom : .center)
+            }
         }
         }
         #if os(iOS)
@@ -521,6 +610,33 @@ struct ScanView: View {
                     historyManager: historyManager
                 )
             }
+        }
+        .onChange(of: visite.demande) { _, demande in suivreLaDemande(demande) }
+        // La feuille ou l'alerte refermée, la bulle revient.
+        // Dans la visite, le choix d'un design mène au nom, et le nom à la suite.
+        .onChange(of: showingImagePicker) { _, ouverte in
+            guard visite.active else { return }
+            let image = historyManager.history.first(where: { $0.cardID == cardID })?.imageName
+            if !ouverte, visite.etape == .personnaliser, surLaCarteLue {
+                // Fermée sans choisir : on passe à la suite.
+                guard image != imageAvantLeChoix else {
+                    visite.masquee = false
+                    return visite.suivante()
+                }
+                newNickname = historyManager.history.first(where: { $0.cardID == cardID })?.nickname ?? ""
+                // Le temps que la feuille se retire.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showingRenameAlert = true }
+                return
+            }
+            visite.masquee = ouverte
+        }
+        .onChange(of: showingRenameAlert) { _, ouverte in
+            guard visite.active else { return }
+            visite.masquee = ouverte
+            if !ouverte, visite.etape == .personnaliser, surLaCarteLue { visite.suivante() }
+        }
+        .navigationDestination(isPresented: $calculateurOuvert) {
+            CalculateurPrixView(events: tagEvents, contracts: tagContracts)
         }
         .navigationDestination(isPresented: $voyagesOuverts) {
             ValidationHistoryView(events: tagEvents, contracts: tagContracts, preparation: voyages)

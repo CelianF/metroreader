@@ -78,6 +78,7 @@ struct ManualNetworkView: View {
                 Section {
                     LabeledContent("Identifiant", value: "\(entry.providerId)")
                     LabeledContent("Libellé", value: entry.displayName)
+                    LabeledContent("Source") { SourceDeLaSaisie(source: entry.source) }
                     Button(role: .destructive) {
                         journal.delete(provider: entry.id)
                     } label: {
@@ -265,6 +266,9 @@ struct ManualLineView: View {
                                       : courses.map(String.init).joined(separator: ", "))
                 LabeledContent("Mode", value: ligne?.mode ?? "inconnu")
                 LabeledContent("Identifiant IDFM", value: publicId ?? "aucun")
+                if let entry = ligne?.entry {
+                    LabeledContent("Source") { SourceDeLaSaisie(source: entry.source) }
+                }
 
                 if let course = courses.first, let mode = ligne?.mode {
                     Button {
@@ -309,6 +313,8 @@ struct ManualLineView: View {
                                         .fontWeight(.semibold)
                                     Text(report.mode)
                                     if !report.hasCoordinates { Text("sans position") }
+                                    Spacer()
+                                    SourceDeLaSaisie(source: report.source)
                                 }
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -411,4 +417,23 @@ private struct EtiquetteSaisie: View {
 
 #Preview {
     NavigationStack { ManualDataView() }
+}
+
+
+/// D'où vient une saisie : GPS, clavier, liste… Les saisies antérieures au
+/// champ ne le disent pas.
+struct SourceDeLaSaisie: View {
+    let source: SourceSaisie?
+
+    var body: some View {
+        if let source {
+            Label(source.libelle, systemImage: source.symbole)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            Text("Source inconnue")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+    }
 }

@@ -172,8 +172,19 @@ struct EventView: View {
                                 }
                             }
                             if event.isLineUnidentified, let routeNumber = event.routeNumber {
-                                identifyButton("Ligne inconnue (\(routeNumber))", icon: "arrow.triangle.swap") {
-                                    identifying = .line
+                                // La position du scan désigne les lignes qui
+                                // passent là : celle qui porte le numéro annoncé
+                                // vient en tête, les autres se choisissent sur
+                                // place.
+                                let proches = lignesProches(pour: event)
+                                if !proches.isEmpty {
+                                    LigneDetectee(propositions: proches, routeNumber: routeNumber,
+                                                  ajouter: { ajouterLigne($0, pour: event) },
+                                                  autre: { identifying = .line })
+                                } else {
+                                    identifyButton("Ligne inconnue (\(routeNumber))", icon: "arrow.triangle.swap") {
+                                        identifying = .line
+                                    }
                                 }
                             }
                             if event.isProviderUnidentified {
@@ -383,7 +394,8 @@ struct EventView: View {
             case .line:
                 IdentifyLineSheet(providerId: event.providerId,
                                   routeNumber: event.routeNumber ?? 0,
-                                  mode: event.lookupMode)
+                                  mode: event.lookupMode,
+                                  eventDate: eventInstant)
             case .provider:
                 IdentifyProviderSheet(providerId: event.providerId)
             }
@@ -571,7 +583,31 @@ struct EventView: View {
             stationName: nom,
             referenceId: nil,
             lat: lat,
-            lon: lon
+            lon: lon,
+            source: .gps
+        ))
+    }
+
+    /// Les lignes autour du relevé fait pendant le scan, quand ce relevé
+    /// éclaire encore la validation.
+    private func lignesProches(pour event: ResolvedEvent) -> [LignesProches.Proposition] {
+        guard let releve = gps.fix(for: eventInstant) else { return [] }
+        return LignesProches.autour(releve.position, mode: event.lookupMode, routeNumber: event.routeNumber)
+    }
+
+    private func ajouterLigne(_ ligne: NavigoLineInfo, pour event: ResolvedEvent) {
+        guard let routeNumber = event.routeNumber else { return }
+        entries.save(LineEntry(
+            id: UUID(),
+            date: Date(),
+            providerId: event.providerId,
+            routeNumber: routeNumber,
+            mode: event.lookupMode,
+            name: ligne.name,
+            publicId: ligne.public_id,
+            backgroundColor: ligne.background_color,
+            textColor: ligne.text_color,
+            source: .gps
         ))
     }
 
@@ -594,6 +630,85 @@ struct EventView: View {
             return
         }
         cityName = placemark.administrativeArea.map { "\(city), \($0)" } ?? city
+    }
+}
+
+/// La ligne que la position du scan désigne, et de quoi en choisir une autre
+/// parmi celles qui passent là. Même encadré que l'arrêt trouvé : un geste
+/// suffit quand c'est la bonne.
+private struct LigneDetectee: View {
+    let propositions: [LignesProches.Proposition]
+    let routeNumber: Int
+    let ajouter: (NavigoLineInfo) -> Void
+    let autre: () -> Void
+
+    /// La ligne choisie dans le changeur ; la plus probable tant qu'on n'y a
+    /// pas touché.
+    @State private var choisie: String?
+
+    private var retenue: LignesProches.Proposition {
+        propositions.first { $0.id == choisie } ?? propositions[0]
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Label(retenue.porteLeNumero ? "Ligne détectée à \(retenue.distance.courte)"
+                                            : "Ligne proche, à \(retenue.distance.courte)",
+                      systemImage: "location.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                PastilleLigne(retenue.ligne, taille: 34)
+                    .padding(.vertical, 2)
+
+                if propositions.count > 1 {
+                    Menu {
+                        Picker("Lignes autour", selection: Binding(
+                            get: { retenue.id },
+                            set: { choisie = $0 }
+                        )) {
+                            ForEach(propositions) { p in
+                                Text("\(p.ligne.name) · \(p.distance.courte)").tag(p.id)
+                            }
+                        }
+                    } label: {
+                        Label("\(propositions.count - 1) autre\(propositions.count > 2 ? "s" : "") ligne\(propositions.count > 2 ? "s" : "") autour",
+                              systemImage: "chevron.up.chevron.down")
+                            .font(.caption)
+                    }
+                }
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    ajouter(retenue.ligne)
+                } label: {
+                    Text("Ajouter")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button(action: autre) {
+                    Text("Autre ligne")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+            }
+            .controlSize(.large)
+
+            Text(retenue.porteLeNumero
+                 ? "La course \(routeNumber) n'est pas nommée chez cet exploitant. Une ligne de ce numéro passe là où tu as scanné."
+                 : "La course \(routeNumber) n'est pas nommée chez cet exploitant. Aucune ligne de ce numéro ne passe là où tu as scanné : voici la plus proche.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.10)))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.accentColor.opacity(0.35)))
+        .padding(.top, 6)
     }
 }
 

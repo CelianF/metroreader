@@ -122,8 +122,13 @@ struct ValidationHistoryView: View {
         n == 1 ? "1 validation" : "\(n) validations"
     }
 
+    @ObservedObject private var visite = Visite.shared
+    private static let ancreCarte = "visite-carte"
+    private static let ancreTrajets = "visite-trajets"
+
     var body: some View {
         let montrees = self.montrees
+        ScrollViewReader { defilement in
         List {
             if carteUtile(montrees) {
                 Section {
@@ -147,6 +152,14 @@ struct ValidationHistoryView: View {
                             }
                     }
                     .buttonStyle(.plain)
+                    .cibleDeVisite(.apercuCarte)
+                    .id(Self.ancreCarte)
+                    #if os(iOS)
+                    // Les trajets cachent les trois quarts de la carte, puis la
+                    // carte revient en entier.
+                    .background(DecaleurDeListe(cache: visite.etape == .voyages ? 0.75
+                                                : visite.etape == .apercuCarte ? 0 : nil))
+                    #endif
                 }
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
@@ -174,6 +187,8 @@ struct ValidationHistoryView: View {
                                     } label: {
                                         EventPreview(eventInfo: events[i], transition: transition, afficheDate: false)
                                     }
+                                    .ligneDeVisite(journee.id == journees.first?.id ? .listeVoyages : nil, morceau: "\(i)")
+                                    .id(journee.id == journees.first?.id && rang == 0 && i == trajet.indices.first ? Self.ancreTrajets : nil)
                                 }
                             }
                         } header: {
@@ -223,13 +238,25 @@ struct ValidationHistoryView: View {
                 }
             }
         }
+        // La visite cache les trois quarts de la carte pour montrer les
+        // trajets, puis remonte pour la carte.
+        .onChange(of: visite.demande) { _, demande in
+            guard demande == .carteEnGrand else { return }
+            visite.demande = nil
+            joursALOuverture = toutVoir ? max(joursCouverts(events), 1) : Self.joursAffiches
+            carteEnGrand = true
+        }
+        }
         // Deux trajets d'un même jour se tiennent à mi-distance de l'ordinaire.
         // Entre deux jours, le titre garde son écart : 57 pt avant comme après.
         .listSectionSpacing(Self.ecartEntreTrajets)
         .contentMargins(.top, margeEnHaut, for: .scrollContent)
         .navigationTitle("Validations")
         // Au retour des Réglages, où un prix a pu être saisi.
-        .onAppear { relectureDesPrix += 1 }
+        .onAppear {
+            relectureDesPrix += 1
+            Visite.shared.arrive(.reconstituer, puis: .voyages)
+        }
         .task(id: afficherPrix) {
             guard afficherPrix, chiffrage == nil else { return }
             let events = events, contrats = contracts
@@ -358,11 +385,15 @@ private struct CarteEnGrand: View {
     }
 
     var body: some View {
-        if paysagePlie {
-            enPaysage
-        } else {
-            enPortrait
+        Group {
+            if paysagePlie {
+                enPaysage
+            } else {
+                enPortrait
+            }
         }
+        .cibleDeVisite(.carteEnGrand)
+        .onAppear { Visite.shared.arrive(.apercuCarte, puis: .carteEnGrand) }
     }
 
     /// Le Duo plié couché : ni pile de navigation ni zones sûres, calculées
@@ -531,3 +562,49 @@ private struct VerreDuCurseur: ViewModifier {
 }
 #endif
 
+
+
+#if os(iOS)
+/// Fait défiler la liste qui le contient pour cacher sous le haut de l'écran
+/// une part de la vue qu'il habille. La liste ne sait se caler sur une ligne
+/// qu'en haut, au centre ou en bas : c'est donc sa vue de défilement qui se
+/// règle, au point près.
+private struct DecaleurDeListe: UIViewRepresentable {
+    /// La part de la vue à cacher ; rien, on ne touche à rien.
+    let cache: CGFloat?
+
+    final class Coordinator { var applique: CGFloat? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.isUserInteractionEnabled = false
+        return v
+    }
+
+    func updateUIView(_ v: UIView, context: Context) {
+        guard cache != context.coordinator.applique else { return }
+        // Le premier réglage se fait d'emblée, sans animation : la page arrive
+        // déjà défilée, et le trou se pose au bon endroit dès son entrée. Les
+        // suivants glissent, en même temps que le trou.
+        let premier = context.coordinator.applique == nil
+        context.coordinator.applique = cache
+        guard let cache else { return }
+        DispatchQueue.main.async {
+            var parent = v.superview
+            while let p = parent, !(p is UIScrollView) { parent = p.superview }
+            guard let liste = parent as? UIScrollView else { return }
+            let cadre = v.convert(v.bounds, to: liste)
+            let haut = -liste.adjustedContentInset.top
+            let y = max(haut, cadre.minY + cadre.height * cache - liste.adjustedContentInset.top)
+            // Un défilement animé : le trou file droit là où la carte
+            // s'arrêtera, sans la suivre en chemin.
+            if !premier, cache == 0 {
+                let ecran = v.convert(v.bounds, to: nil)
+                CadresDeVisite.shared.viser(.apercuCarte, ecran.offsetBy(dx: 0, dy: liste.contentOffset.y - y))
+            }
+            liste.setContentOffset(CGPoint(x: liste.contentOffset.x, y: y), animated: !premier)
+        }
+    }
+}
+#endif

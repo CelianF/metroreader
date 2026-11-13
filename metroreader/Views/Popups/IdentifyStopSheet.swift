@@ -107,7 +107,7 @@ struct IdentifyStopSheet: View {
                             distance: CLLocationDistance) -> some View {
         ForEach(Array(noms.enumerated()), id: \.offset) { rang, nom in
             Button {
-                enregistrer(nom: nom, lat: lat, lon: lon)
+                enregistrer(nom: nom, lat: lat, lon: lon, source: .gps)
             } label: {
                 HStack {
                     Text(nom).foregroundStyle(.primary)
@@ -204,7 +204,7 @@ struct IdentifyStopSheet: View {
                         ForEach(dejaNommes) { report in
                             Button {
                                 enregistrer(nom: report.stationName, reference: report.referenceId,
-                                            lat: report.lat, lon: report.lon)
+                                            lat: report.lat, lon: report.lon, source: .ligne)
                             } label: {
                                 HStack {
                                     Text(report.stationName).foregroundStyle(.primary)
@@ -227,7 +227,7 @@ struct IdentifyStopSheet: View {
                         ForEach(arretsDeLaLigne, id: \.libelle) { arret in
                             ForEach(Array(arret.noms.enumerated()), id: \.offset) { rang, nom in
                                 Button {
-                                    enregistrer(nom: nom, lat: arret.lat, lon: arret.lon)
+                                    enregistrer(nom: nom, lat: arret.lat, lon: arret.lon, source: .ligne)
                                 } label: {
                                     HStack {
                                         Text(nom)
@@ -258,7 +258,7 @@ struct IdentifyStopSheet: View {
                         ForEach(arretsDuReseau, id: \.location_id) { station in
                             Button {
                                 enregistrer(nom: station.name, reference: station.location_id,
-                                            lat: station.lat, lon: station.lon)
+                                            lat: station.lat, lon: station.lon, source: .ligne)
                             } label: {
                                 HStack {
                                     Text(station.name)
@@ -282,7 +282,8 @@ struct IdentifyStopSheet: View {
                 Section {
                     TextField("Nom de l'arrêt", text: $saisieLibre)
                     Button("Enregistrer ce nom") {
-                        enregistrer(nom: saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines))
+                        enregistrer(nom: saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    source: .manuelle)
                     }
                     .disabled(saisieLibre.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
@@ -305,7 +306,8 @@ struct IdentifyStopSheet: View {
     }
 
     private func enregistrer(nom: String, reference: Int? = nil,
-                             lat: Double? = nil, lon: Double? = nil) {
+                             lat: Double? = nil, lon: Double? = nil,
+                             source: SourceSaisie) {
         guard !nom.isEmpty else { return }
         journal.save(StopReport(
             id: UUID(),
@@ -318,7 +320,8 @@ struct IdentifyStopSheet: View {
             stationName: nom,
             referenceId: reference,
             lat: lat,
-            lon: lon
+            lon: lon,
+            source: source
         ))
         dismiss()
     }

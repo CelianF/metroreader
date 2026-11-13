@@ -84,6 +84,27 @@ class HistoryManager: ObservableObject {
         ["EventDateStamp", "EventTimeStamp", "EventCode", "EventDevice"].allSatisfy { getKey(a, $0) == getKey(b, $0) }
     }
 
+    /// Range la carte de test en tête de l'historique, que l'historique soit
+    /// allumé ou non : la présentation s'en sert pour montrer les voyages. Une
+    /// copie plus ancienne est remplacée, ses dates recalées sur aujourd'hui.
+    func ajouterCarteDeDemo() {
+        let f = CarteDeDemo.fichier()
+        history.removeAll { $0.cardID == CarteDeDemo.cardID }
+        history.insert(ScanRecord(
+            id: UUID(),
+            date: Date(),
+            nickname: CarteDeDemo.nom,
+            imageName: CarteDeDemo.image,
+            cardID: CarteDeDemo.cardID,
+            iccData: "",
+            envData: try? JSONSerialization.data(withJSONObject: f["envHolder"] ?? [:]),
+            contractsData: try? JSONSerialization.data(withJSONObject: f["contracts"] ?? []),
+            eventsData: try? JSONSerialization.data(withJSONObject: f["events"] ?? []),
+            specialEventsData: try? JSONSerialization.data(withJSONObject: f["specialEvents"] ?? [])
+        ), at: 0)
+        persistToDisk()
+    }
+
     func setNickname(for cardID: UInt64, to name: String) {
         if let index = history.firstIndex(where: { $0.cardID == cardID }) {
             history[index].nickname = name.trimmingCharacters(in: .whitespacesAndNewlines)

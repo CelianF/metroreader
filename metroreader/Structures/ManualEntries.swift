@@ -8,6 +8,51 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 
+// MARK: - D'où vient une saisie
+
+/// Le chemin par lequel une information est entrée au journal.
+///
+/// Toutes les saisies ne se valent pas : un arrêt proposé par la position au
+/// moment du scan est presque toujours juste, un nom tapé au clavier peut
+/// porter une faute, un choix dans la liste de la ligne ne dit rien de la
+/// position. Le journal le garde pour qu'on puisse en juger avant de verser
+/// une saisie au jeu de données. Les saisies antérieures à ce champ n'en ont
+/// pas : on ne sait plus d'où elles viennent.
+enum SourceSaisie: String, Codable, CaseIterable {
+    /// Proposée par la position relevée au scan, acceptée d'un geste.
+    case gps
+    /// Tapée au clavier.
+    case manuelle
+    /// Choisie dans une liste : les arrêts de la ligne ou du réseau, les lignes
+    /// du référentiel, ou une saisie déjà faite.
+    case ligne
+    /// Écartée de l'affichage : l'arrêt de cette validation n'est plus montré.
+    case nonAffiche
+    /// Venue d'ailleurs que de cet iPhone : le jeu de données, un serveur.
+    case backend
+
+    var libelle: String {
+        switch self {
+        case .gps: return "GPS"
+        case .manuelle: return "Manuelle"
+        case .ligne: return "Liste"
+        case .nonAffiche: return "Non affiché"
+        case .backend: return "Backend"
+        }
+    }
+
+    var symbole: String {
+        switch self {
+        case .gps: return "location.fill"
+        case .manuelle: return "keyboard"
+        case .ligne: return "list.bullet"
+        case .nonAffiche: return "eye.slash"
+        case .backend: return "server.rack"
+        }
+    }
+}
+
+
 // MARK: - Ce que la carte annonce sans que le référentiel sache le nommer
 
 /// Un exploitant que la carte désigne par un numéro auquel aucun libellé ne
@@ -22,9 +67,10 @@ struct ProviderEntry: Identifiable, Codable, Equatable {
     var operatorName: String? // Société exploitante
     var dsp: Int?             // Numéro de lot de la délégation de service public
     var name: String?         // Libellé libre, pour les exploitants hors DSP
+    var source: SourceSaisie? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, date, providerId, network, dsp, name
+        case id, date, providerId, network, dsp, name, source
         case operatorName = "operator"
     }
 
@@ -52,6 +98,7 @@ struct LineEntry: Identifiable, Codable, Equatable {
     var publicId: String?      // identifiant IDFM, si la ligne a été prise dans la liste
     var backgroundColor: String
     var textColor: String
+    var source: SourceSaisie? = nil
 
     static let defaultBackground = "c5c5c5"
     static let defaultText = "000000"
@@ -88,6 +135,7 @@ struct StopReport: Identifiable, Codable, Equatable {
     var referenceId: Int? // identifiant IDFM de l'arrêt choisi, si pris dans la liste
     var lat: Double?
     var lon: Double?
+    var source: SourceSaisie? = nil
 
     var hasCoordinates: Bool { lat != nil && lon != nil }
 }
@@ -103,6 +151,7 @@ struct IgnoredStop: Identifiable, Codable, Equatable {
     let id: UUID
     var date: Date
     let validation: CleValidation
+    var source: SourceSaisie? = .nonAffiche
 }
 
 /// Une validation telle que la carte l'écrit : son jour, sa minute, son
@@ -367,6 +416,7 @@ final class ManualEntries: ObservableObject {
     func rename(stop id: UUID, to name: String) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         stops[i].stationName = name
+        stops[i].source = .manuelle
         rebuild()
         persistStops()
     }
@@ -383,6 +433,7 @@ final class ManualEntries: ObservableObject {
         var touche = false
         for i in stops.indices where cibles.contains(stops[i].id) {
             stops[i].stationName = name
+            stops[i].source = .manuelle
             touche = true
         }
         guard touche else { return }
@@ -393,6 +444,7 @@ final class ManualEntries: ObservableObject {
     func rename(line id: UUID, to name: String) {
         guard let i = lines.firstIndex(where: { $0.id == id }) else { return }
         lines[i].name = name
+        lines[i].source = .manuelle
         rebuild()
         persistLines()
     }

@@ -28,6 +28,9 @@ struct CalculateurPrixView: View {
         return formatter
     }()
 
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var visite = Visite.shared
+
     var body: some View {
         List {
             if let chiffrage {
@@ -41,6 +44,7 @@ struct CalculateurPrixView: View {
                 ForEach(bilans) { bilan in
                     Section {
                         BilanDuMoisView(bilan: bilan)
+                            .ligneDeVisite(.pageCalculateur, morceau: "\(bilan.id)")
                     } header: {
                         Text(Self.titreDuMois.string(from: bilan.mois).capitalized)
                     } footer: {
@@ -64,6 +68,11 @@ struct CalculateurPrixView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+        }
+        .onAppear { visite.arrive(.calculateur, puis: .pageCalculateur) }
+        // La visite passe à la suite : la page se referme d'elle-même.
+        .onChange(of: visite.etape) { ancienne, _ in
+            if ancienne == .pageCalculateur { dismiss() }
         }
         .navigationTitle("Calculateur de prix")
         #if os(iOS)

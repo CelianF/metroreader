@@ -202,6 +202,24 @@ public class LineStops {
         return precedente[b.count]
     }
 
+    /// Les lignes qui desservent un arrêt autour d'une position, chacune à la
+    /// distance de son arrêt le plus proche.
+    ///
+    /// Quarante-six mille arrêts à parcourir : le carré de coordonnées écarte
+    /// presque tout avant qu'une seule distance ne se mesure.
+    static func lignesAutour(_ position: CLLocationCoordinate2D,
+                             within radius: CLLocationDistance = 400) -> [String: CLLocationDistance] {
+        let carre = CarreAutour(position, rayon: radius)
+        var proches: [String: CLLocationDistance] = [:]
+        for (ligne, arrets) in table {
+            for arret in arrets where carre.contient(latitude: arret.lat, longitude: arret.lon) {
+                let d = position.distance(toLatitude: arret.lat, longitude: arret.lon)
+                if d < radius, d < proches[ligne] ?? .infinity { proches[ligne] = d }
+            }
+        }
+        return proches
+    }
+
     /// Les arrêts de la ligne autour d'une position, du plus proche au plus
     /// éloigné et dédoublonnés par nom.
     ///

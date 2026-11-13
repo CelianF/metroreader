@@ -15,6 +15,7 @@ struct EmptyScanView: View {
     /// terme, mais on n'en relance pas.
     var isTagDetected: Bool = false
     let onScan: () -> Void
+    @ObservedObject private var visite = Visite.shared
     let onImport: () -> Void
 
     /// Écran figé quand l'iPhone demande de réduire les animations
@@ -228,7 +229,8 @@ struct EmptyScanView: View {
     }
 
     private var titre: some View {
-        Text(isScanning ? "Collez la carte sur la cible" : "Aucun Navigo scanné")
+        Text(isScanning ? "Collez la carte sur la cible"
+             : premiereCarte ? "Scanne ta première carte" : "Aucun Navigo scanné")
             .font(.title2)
             .fontWeight(.semibold)
             .foregroundColor(.secondary)
@@ -587,6 +589,7 @@ struct EmptyScanView: View {
         HStack(spacing: 12) {
             #if os(iOS)
             styled(scanButton)
+                .cibleDeVisite(.boutonScan)
                 .disabled(isScanning)
                 // Sa hauteur à lui, jamais celle de la rangée : le cercle
                 // d'import prend la hauteur mesurée ici, et la rangée celle du
@@ -594,7 +597,8 @@ struct EmptyScanView: View {
                 // l'autre jusqu'à remplir le panneau.
                 .fixedSize(horizontal: false, vertical: true)
                 .background(mesureBouton)
-            importButton
+            // La présentation ne demande qu'une chose : scanner.
+            if !premiereCarte { importButton }
             #else
             // Pas de NFC sur macOS : l'import reste la seule entrée
             styled(importButton)
@@ -602,6 +606,9 @@ struct EmptyScanView: View {
         }
         .onPreferenceChange(HauteurBouton.self) { hauteurBouton = $0 }
     }
+
+    /// La présentation attend le premier scan.
+    private var premiereCarte: Bool { visite.etape == .scan }
 
     private var scanButton: some View {
         Button(action: onScan) {

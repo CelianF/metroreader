@@ -20,6 +20,10 @@ struct HistoryPageView: View {
 
     private static let moveDuration = 0.3
 
+    @ObservedObject private var visite = Visite.shared
+    /// La carte de test, ouverte par la visite sans toucher sa ligne.
+    @State private var demoOuverte = false
+
     private var pinned: [ScanRecord] {
         historyManager.pinnedRecords.filter { $0.id != movingRecordID }
     }
@@ -80,6 +84,19 @@ struct HistoryPageView: View {
                     Text("Récents")
                 }
             }
+        }
+        .navigationDestination(isPresented: $demoOuverte) {
+            if let fiche = historyManager.history.first(where: { $0.cardID == CarteDeDemo.cardID }) {
+                ScanView(cardID: fiche.cardID, tagIcc: fiche.icc, tagEnvHolder: fiche.envHolder,
+                         tagContracts: fiche.contracts, tagEvents: fiche.events,
+                         tagSpecialEvents: fiche.specialEvents, export: fiche.export,
+                         depuisHistorique: true, historyManager: historyManager)
+            }
+        }
+        .onChange(of: visite.demande) { _, demande in
+            guard demande == .ouvrirDemo else { return }
+            visite.demande = nil
+            demoOuverte = true
         }
         .overlay {
             // L'historique est éteint d'origine : sans ce mot, la page vide

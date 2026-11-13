@@ -7,6 +7,8 @@ struct ContentView: View {
     @ObservedObject private var actionsRapides = ActionsRapides.shared
     #endif
     @State private var selectedTab = 0
+    @AppStorage(Visite.termineeKey) private var onboardingTermine = false
+    @ObservedObject private var visite = Visite.shared
     @State private var lastScanTabTap: Date?
     @Environment(\.scenePhase) private var scenePhase
     /// Régulière sur le Duo déplié, et là seulement : l'app ne tourne qu'en
@@ -60,6 +62,15 @@ struct ContentView: View {
             }
         }
         .modifier(BordDeDefilementDoux())
+        #if os(iOS)
+        // Avant que la présentation démarre, et pendant ses pages pleines :
+        // l'app ne doit pas transparaître.
+        .overlay {
+            if visiteAVenir || Visite.pagesPleines.contains(visite.etape ?? .scan) {
+                Color(.systemBackground).ignoresSafeArea()
+            }
+        }
+        #endif
         .onGeometryChange(for: CGSize.self) { $0.size } action: { tailleFenetre = $0 }
         // Une carte lue ou importée passe devant la fiche de l'historique.
         .onChange(of: nfcReader.isReadComplete) { _, lue in if lue { ficheHistorique = nil } }
@@ -90,6 +101,29 @@ struct ContentView: View {
             // fil principal : la première carte lue les trouve prêtes.
             await Task.detached(priority: .userInitiated) { DonneesLivrees.prechauffer() }.value
         }
+        #if os(iOS)
+        .task {
+            // La présentation se joue sur l'app elle-même, depuis une fenêtre
+            // posée au-dessus. Le Duo, avec sa barre et ses deux écrans, garde
+            // l'app telle quelle.
+            FenetreDeVisite.installer(nfcReader: nfcReader, historyManager: historyManager)
+            if visiteAVenir { visite.commencer() }
+        }
+        // Le tour commence sur l'écran de scan, vide.
+        .onChange(of: visite.etape) { _, etape in
+            guard etape == .bienvenue else { return }
+            selectedTab = 0
+            nfcReader.clearData()
+        }
+        .onChange(of: visite.ongletDemande) { _, onglet in
+            guard let onglet else { return }
+            visite.ongletDemande = nil
+            selectedTab = onglet
+        }
+        .onChange(of: selectedTab) { _, onglet in
+            if onglet == 1 { visite.arrive(.ongletHistorique, puis: .carteDemo) }
+        }
+        #endif
         .onOpenURL { url in
             handleIncomingFile(url: url)
         }
@@ -237,6 +271,15 @@ struct ContentView: View {
     }
     #endif
 
+    /// La présentation n'a pas été vue, et l'appareil la joue.
+    private var visiteAVenir: Bool {
+        #if os(iOS)
+        !onboardingTermine && visite.etape == nil && !Duo.estUnDuo && classeHorizontale != .regular
+        #else
+        false
+        #endif
+    }
+
     private var separateur: some View {
         Divider()
             .ignoresSafeArea()
@@ -286,6 +329,8 @@ struct ContentView: View {
             }
             #if os(iOS)
             .modifier(PaysageSurLeDuoPlie(actif: nfcReader.isReadComplete))
+            // Jusqu'au premier scan, la présentation ne montre que l'accueil.
+            .toolbar(visite.cacheLesOnglets ? .hidden : .visible, for: .tabBar)
             #endif
             .tabItem {
                 Label("Scan", systemImage: "wave.3.forward")
