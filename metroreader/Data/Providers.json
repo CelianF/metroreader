@@ -46,6 +46,11 @@
       "name": "Stretto"
     },
     {
+      "id": 103,
+      "network": "Les Traverses de Paris",
+      "operator": "Grisel"
+    },
+    {
       "id": 109,
       "name": "Keolis Ouest Val-de-Marne T9"
     },

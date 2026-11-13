@@ -151,5 +151,36 @@
     "constate": "2026-11-01",
     "raison": "Prouvé : Montbus appartient au réseau Vallée Sud Bus, comme la ligne 14, exploité par Transdev Vallée Sud ; le référentiel la laisse pourtant sous la RATP, course 526. Déduit : la course 114. Les trois autres navettes reprises par Vallée Sud, ClamiBus, Le Petit Fontenaisien et L'Hirondelle (RATP 579, 594, 597), y portent 111, 112 et 113, dans l'ordre alphabétique, et Montbus vient après. À trancher par une validation à bord : si la carte écrit une autre course, déplacer cette entrée.",
     "fonde_sur": "déduit"
+  },
+  {
+    "provider_id": 103,
+    "line_id": 65534,
+    "mode": "Bus urbain",
+    "public_id": "GRISEL-TRAVERSE",
+    "remplace": null,
+    "constate": "2026-11-04",
+    "raison": "Prouvé : deux Traverses validées le 4 novembre 2026 (Bièvre Montsouris et une autre, véhicules 63886 et 63885) écrivent toutes deux l'exploitant 103, la course 65534 et le lieu 65534, avec le Device 1 et la course de service 0. Depuis la reprise par Grisel en octobre 2026, les valideurs ne portent ni ligne ni arrêt : la carte ne distingue pas une Traverse d'une autre. Le référentiel range encore les Traverses sous la RATP (100100501 à 519) et aucune de ses lignes ne porte 403 ou 103. L'identifiant GRISEL-TRAVERSE ne désigne donc aucune ligne IDFM : il regroupe toutes les Traverses. À séparer si un valideur se met un jour à écrire sa ligne.",
+    "fonde_sur": "validation observée",
+    "name": "La Traverse"
+  },
+  {
+    "provider_id": 244,
+    "line_id": 52,
+    "mode": "Bus urbain",
+    "public_id": "C01176",
+    "remplace": null,
+    "constate": "2026-11-13",
+    "raison": "Prouvé : une carte lue le 13/11/2026 écrit la course 13313 (octet haut 52) chez l'exploitant 244 pour la ligne 152 (Transdev Ourcq). Le référentiel la numérote 152 (privatecode 100100152, numérotation RATP) et la range sous la délégation avec ce même numéro : la course 52 n'y existe pas. Les deux numéros diffèrent des centaines près ; la règle ne se généralise pas, 125 cas du référentiel se télescoperaient à modulo 100.",
+    "fonde_sur": "validation observée"
+  },
+  {
+    "provider_id": 239,
+    "line_id": 50,
+    "mode": "Bus urbain",
+    "public_id": "C01298",
+    "remplace": null,
+    "constate": "2026-11-13",
+    "raison": "Prouvé : une carte lue le 13/11/2026 écrit la course 12860 (octet haut 50) chez l'exploitant 239 pour la ligne 350 (Express Roissy). Le référentiel la numérote 350 (privatecode 100100350, numérotation RATP) et la range sous la délégation avec ce même numéro : la course 50 n'y existe pas. Les deux numéros diffèrent des centaines près ; la règle ne se généralise pas, 125 cas du référentiel se télescoperaient à modulo 100.",
+    "fonde_sur": "validation observée"
   }
 ]
