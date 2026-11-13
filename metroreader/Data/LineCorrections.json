@@ -182,5 +182,15 @@
     "constate": "2026-11-13",
     "raison": "Prouvé : une carte lue le 13/11/2026 écrit la course 12860 (octet haut 50) chez l'exploitant 239 pour la ligne 350 (Express Roissy). Le référentiel la numérote 350 (privatecode 100100350, numérotation RATP) et la range sous la délégation avec ce même numéro : la course 50 n'y existe pas. Les deux numéros diffèrent des centaines près ; la règle ne se généralise pas, 125 cas du référentiel se télescoperaient à modulo 100.",
     "fonde_sur": "validation observée"
+  },
+  {
+    "provider_id": 6,
+    "line_id": 18,
+    "mode": "Tramway",
+    "public_id": "C02317",
+    "remplace": null,
+    "constate": "2026-11-13",
+    "raison": "Prouvé : une validation de tram à l'arrêt 62949 (Rouget de Lisle, T9) écrit l'exploitant 6 et la course 18, et le voyageur confirme un trajet T9 dans le sens retour. Déduit : la course 18 serait le double de la 9, comme le RER B (18 pour 9 × 2) ; aucune autre validation ne l'a encore montré. Le référentiel ne publie aucune course 18 pour le T9.",
+    "fonde_sur": "validation observée"
   }
 ]

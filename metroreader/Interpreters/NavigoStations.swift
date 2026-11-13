@@ -211,6 +211,10 @@ public class NavigoStations {
         switch provider {
         case 2:  return [1]
         case 3:  return [59, 3]
+        // Le T9 s'annonce 6 sur les cartes lues en octobre et novembre 2026,
+        // alors que le référentiel range ses arrêts sous Seine Grand Orly (222),
+        // avec les mêmes codes : 62929 Musée MAC VAL, 62949 Rouget de Lisle.
+        case 6:  return [6, 222]
         default: return [provider]
         }
     }
