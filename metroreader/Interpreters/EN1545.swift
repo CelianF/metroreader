@@ -122,7 +122,7 @@ func interpretPersonalizationStatusCode(_ bitstring: String) -> (String, Bool, B
 
 /// Les seize transitions de l'EN 1545, par code. Déclarées une fois : la table
 /// se reconstruisait à chaque événement interprété.
-private let transitionsParCode = [
+let transitionsParCode = [
     "Non spécifié",
     "Entrée",
     "Sortie",

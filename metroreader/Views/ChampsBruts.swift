@@ -9,6 +9,25 @@ import SwiftUI
 struct ChampBrut {
     let nom: String
     let bits: String
+    /// Ce que la valeur veut dire, quand le champ se découpe en parties lisibles
+    var sens: String? = nil
+}
+
+/// Le code d'événement n'est lisible qu'en deux : le mode (quartet haut) et la
+/// transition (quartet bas). « 49 » devient « mode 3 · Métro » et « transition
+/// 1 · Entrée », comme la carte les assemble.
+private func champsDuCodeEvenement(_ bits: String) -> [ChampBrut] {
+    guard bits.count == 8,
+          let mode = Int(bits.prefix(4), radix: 2),
+          let transition = Int(bits.suffix(4), radix: 2) else {
+        return [ChampBrut(nom: "EventCode", bits: bits)]
+    }
+    return [
+        ChampBrut(nom: "EventCode · mode", bits: String(bits.prefix(4)),
+                  sens: ModeTransport.parCode[mode].rawValue),
+        ChampBrut(nom: "EventCode · transition", bits: String(bits.suffix(4)),
+                  sens: transitionsParCode[transition]),
+    ]
 }
 
 /// Tous les champs d'une structure lue sur la carte : d'abord ceux que sa
@@ -24,7 +43,11 @@ func champsBruts(_ info: [String: Any], structure: EN1545Element, exclues: Set<S
         for sous in element.subfields ?? [] {
             if sous.field_type == FieldType.Final {
                 guard let bits = niveau[sous.name] as? String else { continue }
-                champs.append(ChampBrut(nom: sous.name, bits: bits))
+                if sous.name == "EventCode" {
+                    champs += champsDuCodeEvenement(bits)
+                } else {
+                    champs.append(ChampBrut(nom: sous.name, bits: bits))
+                }
                 decrits.insert(chemin + sous.name)
             } else if let imbrique = niveau[sous.name] as? [String: Any] {
                 parcourir(imbrique, sous, chemin + sous.name + "/")
@@ -66,6 +89,10 @@ struct SectionChampsBruts: View {
                         Text(valeur(champ))
                             .font(.caption.monospaced())
                             .multilineTextAlignment(.trailing)
+                        if let sens = champ.sens {
+                            Text(sens)
+                                .font(.caption2)
+                        }
                         Text("\(champ.bits.count) bits")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
