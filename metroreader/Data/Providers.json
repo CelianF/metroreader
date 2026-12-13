@@ -52,6 +52,10 @@
       "name": "Stretto"
     },
     {
+      "id": 19,
+      "name": "SNCF Voyageurs Cœur Ouest IDF"
+    },
+    {
       "id": 103,
       "network": "Les Traverses de Paris",
       "operator": "Grisel"
