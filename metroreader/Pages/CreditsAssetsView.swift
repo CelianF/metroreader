@@ -13,6 +13,7 @@ struct CreditsAssetsView: View {
         List {
             Section {
                 Auteur(nom: "andretc", role: "Carte Aéroport", photo: "andretc")
+                Auteur(nom: "BlenderStonks", role: "Cartes Rabat, Suica et T-mobilitat", photo: "BlenderStonks")
                 Auteur(nom: "Stitch", role: "Les autres cartes", photo: "Stitch")
             } header: {
                 Text("Visuels des cartes")

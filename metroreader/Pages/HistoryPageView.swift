@@ -24,12 +24,52 @@ struct HistoryPageView: View {
     /// La carte de test, ouverte par la visite sans toucher sa ligne.
     @State private var demoOuverte = false
 
+    /// Ce que l'on cherche dans l'historique : un nom de carte, son numéro,
+    /// son visuel, le jour du scan, un contrat, et dans les validations une
+    /// ligne, un arrêt, un exploitant ou un mode.
+    @State private var recherche = ""
+    @StateObject private var index = IndexDeRecherche()
+
     private var pinned: [ScanRecord] {
-        historyManager.pinnedRecords.filter { $0.id != movingRecordID }
+        historyManager.pinnedRecords.filter { $0.id != movingRecordID && correspond($0) }
     }
 
     private var unpinned: [ScanRecord] {
-        historyManager.unpinnedRecords.filter { $0.id != movingRecordID }
+        historyManager.unpinnedRecords.filter { $0.id != movingRecordID && correspond($0) }
+    }
+
+    private var recherchant: Bool {
+        !recherche.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private var mots: [Substring] {
+        recherche.split(whereSeparator: \.isWhitespace)
+    }
+
+    private func termes(_ record: ScanRecord) -> [TermeDeRecherche] {
+        TermesDeLaFiche.entete(record) + (index.contenus[record.id] ?? [])
+    }
+
+    /// La fiche répond-elle à la recherche ? Chaque mot doit se retrouver
+    /// quelque part — « easy mars » trouve le Navigo Easy scanné en mars,
+    /// « 15 bry » la carte validée sur la 15 à Villiers - Champigny - Bry —,
+    /// sans égard aux majuscules ni aux accents.
+    private func correspond(_ record: ScanRecord) -> Bool {
+        let mots = mots
+        guard !mots.isEmpty else { return true }
+        let termes = termes(record)
+        return mots.allSatisfy { mot in
+            termes.contains { $0.texte.localizedStandardContains(mot) }
+        }
+    }
+
+    /// Pourquoi la fiche répond, quand ce n'est pas son titre qui le dit déjà.
+    private func raison(_ record: ScanRecord) -> String? {
+        let mots = mots
+        guard !mots.isEmpty,
+              !mots.allSatisfy({ record.displayTitle.localizedStandardContains($0) }) else { return nil }
+        return TermesDeLaFiche.meilleur(termes(record), pour: mots)
+            .flatMap { $0.nature == .carte ? nil : $0.libelle }
     }
 
     private func movePin(_ record: ScanRecord) {
@@ -60,7 +100,8 @@ struct HistoryPageView: View {
                     Text("Épinglés")
                 }.foregroundColor(.yellow)) {
                     ForEach(pinned) { record in
-                        HistoryRowButton(record: record, historyManager: historyManager) {
+                        HistoryRowButton(record: record, historyManager: historyManager,
+                                         raison: raison(record)) {
                             movePin(record)
                         }
                     }
@@ -71,7 +112,8 @@ struct HistoryPageView: View {
             // déjà « Historique ».
             Section {
                 ForEach(unpinned) { record in
-                    HistoryRowButton(record: record, historyManager: historyManager) {
+                    HistoryRowButton(record: record, historyManager: historyManager,
+                                     raison: raison(record)) {
                         movePin(record)
                     }
                 }
@@ -83,8 +125,25 @@ struct HistoryPageView: View {
                 if !pinned.isEmpty {
                     Text("Récents")
                 }
+            } footer: {
+                // Le contenu des cartes se lit en arrière-plan : d'ici là, seuls
+                // les noms, numéros et dates répondent.
+                if recherchant && index.enCours {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Lecture des validations…")
+                    }
+                }
             }
         }
+        .onChange(of: recherchant) { _, actif in
+            if actif { index.indexer(historyManager.history) }
+        }
+        .onChange(of: historyManager.history.map(\.date)) { _, _ in
+            if recherchant { index.indexer(historyManager.history) }
+        }
+        .modifier(RechercheDansLHistorique(texte: $recherche,
+                                           active: !historyManager.history.isEmpty))
         .navigationDestination(isPresented: $demoOuverte) {
             if let fiche = historyManager.history.first(where: { $0.cardID == CarteDeDemo.cardID }) {
                 ScanView(cardID: fiche.cardID, tagIcc: fiche.icc, tagEnvHolder: fiche.envHolder,
@@ -101,7 +160,10 @@ struct HistoryPageView: View {
         .overlay {
             // L'historique est éteint d'origine : sans ce mot, la page vide
             // ne dit ni pourquoi elle l'est, ni ce qu'on gagnerait à l'allumer.
-            if historyManager.history.isEmpty {
+            if recherchant && !index.enCours && !historyManager.history.isEmpty
+                && pinned.isEmpty && unpinned.isEmpty {
+                ContentUnavailableView.search(text: recherche)
+            } else if historyManager.history.isEmpty {
                 if isHistoryEnabled {
                     ContentUnavailableView {
                         Label("Aucun scan", systemImage: "clock.arrow.circlepath")
@@ -121,6 +183,21 @@ struct HistoryPageView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// La barre de recherche, seulement quand il y a de quoi chercher : sur un
+/// historique vide ou éteint, elle ne ferait que surmonter l'explication.
+private struct RechercheDansLHistorique: ViewModifier {
+    @Binding var texte: String
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content.searchable(text: $texte, prompt: "Nom, numéro, date…")
+        } else {
+            content
         }
     }
 }

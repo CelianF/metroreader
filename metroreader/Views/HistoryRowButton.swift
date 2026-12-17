@@ -12,6 +12,8 @@ import SwiftUI
 struct HistoryRowButton: View {
     let record: ScanRecord
     let historyManager: HistoryManager
+    /// Ce qui fait répondre la fiche à la recherche : « Arrêt · Bry ».
+    var raison: String? = nil
     // Le déplacement entre sections est séquencé par HistoryPageView
     let onTogglePin: () -> Void
     
@@ -88,6 +90,13 @@ struct HistoryRowButton: View {
                         Text(record.date.formatted(date: .abbreviated, time: .shortened))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
+                    }
+
+                    if let raison {
+                        Text(raison)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
                 .padding(.vertical, 4)

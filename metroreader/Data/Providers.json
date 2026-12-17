@@ -24,7 +24,8 @@
     },
     {
       "id": 8,
-      "name": "ORA"
+      "network": "Ligne 15",
+      "operator": "ORA"
     },
     {
       "id": 9,

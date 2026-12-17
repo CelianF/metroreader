@@ -423,3 +423,43 @@ Que les deux termini — La Croix de Berny sur la TVM, Porte d'Orléans sur le 1
 — portent tous deux le 0 laisse penser que ce code marque le début de course.
 Une hypothèse de plus à éprouver ; elle n'ôte rien à la règle, puisqu'elle
 désigne un arrêt différent sur chaque ligne.
+
+## 17/12/2026 : la ligne 15
+
+La ligne 15 Sud s'annonce **exploitant 8 (ORA), course 15, mode métro**. IDFM la
+publie sous `C02874`, couleur `a50034`, statut « prochainement active » ; ses
+seize gares figurent dans `arrets-transporteur` sous le fournisseur 761
+(« M15 »), avec des codes privés du type `15VIC_1Q` qui ne sont pas ceux de la
+carte.
+
+Les codes de lieu suivent la grille du métro RATP : secteur sur les bits 9 et
+plus, station sur les bits 4 à 8.
+
+| Code | Secteur / station | Gare | Fondement |
+|---|---|---|---|
+| 13488 | 26 / 11 | Villejuif - Gustave Roussy | **mesuré** : cinq validations du corpus (janvier, février et septembre 2026) |
+| 16400 | 32 / 1 | Villiers - Champigny - Bry | **mesuré** : file-3, 11/12/2026 à 14:27, gare donnée par le voyageur |
+
+Gustave Roussy, ouverte en 2024 avec la 14, a reçu une case libre du secteur
+géographique 26 (entre Hôpital Bicêtre, 10, et L'Haÿ-les-Roses, 12).
+Villiers - Champigny - Bry ouvre un **secteur 32** que le métro n'employait pas.
+
+Rien ne départage encore deux lectures pour les quatorze autres gares, et rien
+n'est donc livré pour elles :
+
+- **gares nouvelles numérotées à la suite dans le secteur 32**. D'est en ouest,
+  Villiers - Champigny - Bry est la première gare propre à la 15 (Noisy - Champs
+  est une gare RER) : Champigny Centre serait 32/2 (16416), Saint-Maur - Créteil
+  32/3, etc. Une seule mesure appuie l'ordre ;
+- **gares en correspondance qui reprennent le code de la station de métro
+  existante** sous l'exploitant 8 : Pont de Sèvres 14496, Châtillon-Montrouge
+  13968, Bagneux 13888, Villejuif - Louis Aragon 13456, Créteil - L'Échat 12880.
+  Gustave Roussy va dans ce sens, mais c'était une gare neuve.
+
+### Protocole
+
+Valider à Champigny Centre et à une gare de correspondance (Louis Aragon ou
+Châtillon-Montrouge), puis scanner. Le code se nomme en un geste depuis la
+fiche : la liste des seize gares de `C02874` est dans `LineStops.json`. Une
+fois deux ou trois codes relevés, l'une des deux lectures tombe, et le reste
+peut se livrer dans `StopCorrections.json` en `fonde_sur: "déduit"`.
