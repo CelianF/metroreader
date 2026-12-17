@@ -69,6 +69,8 @@ func interpretNavigoImage(_ personalizationStatusBitstring: String, _ issuerIdBi
             return "Carmillon"
         case "Optile":
             return "Optile"
+        case "RATP":
+            return "RATP"
         default:
             return "Nominatif"
         }

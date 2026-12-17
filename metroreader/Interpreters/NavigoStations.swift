@@ -215,6 +215,11 @@ public class NavigoStations {
         // alors que le référentiel range ses arrêts sous Seine Grand Orly (222),
         // avec les mêmes codes : 62929 Musée MAC VAL, 62949 Rouget de Lisle.
         case 6:  return [6, 222]
+        // La L s'annonce 19 depuis qu'IDFM la classe sous « TRAIN L »
+        // (fournisseur 766, SVCO) : SNCF Voyageurs Cœur Ouest IDF. Relevé le
+        // 13/12/2026 à Pont Cardinet, code 15409, que le référentiel garde sous
+        // la SNCF (1), avec les mêmes codes que les gares de l'ancienne L.
+        case 19: return [19, 1]
         default: return [provider]
         }
     }
