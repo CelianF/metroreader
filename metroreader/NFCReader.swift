@@ -363,12 +363,25 @@ extension NFCReader: NFCTagReaderSessionDelegate {
                     // refusée.
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
 
+                    // Les validations d'abord : ce sont les arrêts, ce qu'on vient
+                    // chercher en collant le passe. Elles se lisent sans rien
+                    // d'autre de la carte — leur contrat n'est figé qu'à la fin.
                     session.alertMessage = "🔵⚪️⚪️⚪️⚪️⚪️⚪️"
+                    JournalNFC.shared.noter(.etape, "Événements (SFI 08)")
+                    for i in 1...3 {
+                        guard let eventBitstring = try await lireSiPresent(carte, UInt8(i), 0x08) else { continue }
+                        let parsedEvent = parseStructure(bitstring: eventBitstring, element: IntercodeEvent).0 as! [String: Any]
+                        if ((getBitmapCount(parsedEvent, "EventBitmap") ?? 0) > 0) && (interpretInt(getKey(parsedEvent, "EventContractPointer") ?? "") > 0) {
+                            self.tagEvents.append(parsedEvent)
+                        }
+                    }
+
+                    session.alertMessage = "🔵🔵⚪️⚪️⚪️⚪️⚪️"
                     JournalNFC.shared.noter(.etape, "Environnement et porteur (SFI 07)")
                     self.tagEnvHolder = parseStructure(bitstring: try await readRecord(carte, 1, 0x07), element: IntercodeEnvHolder).0 as! [String: Any]
 
                     // Counters
-                    session.alertMessage = "🔵🔵⚪️⚪️⚪️⚪️⚪️"
+                    session.alertMessage = "🔵🔵🔵⚪️⚪️⚪️⚪️"
                     JournalNFC.shared.noter(.etape, "Compteurs (SFI 19)")
                     let countersBitstring = try await readRecord(carte, 1, 0x19)
                     var countersBitstrings: [String] = []
@@ -377,13 +390,13 @@ extension NFCReader: NFCTagReaderSessionDelegate {
                     }
 
                     // Contract List
-                    session.alertMessage = "🔵🔵🔵⚪️⚪️⚪️⚪️"
+                    session.alertMessage = "🔵🔵🔵🔵⚪️⚪️⚪️"
                     JournalNFC.shared.noter(.etape, "Liste des contrats (SFI 1E)")
                     let contractListContainer = parseStructure(bitstring: try await readRecord(carte, 1, 0x1E), element: IntercodeContractList).0 as! [String: Any]
                     let contractList = contractListContainer["ContractList"] as? [[String: Any]] ?? []
 
                     // Contracts
-                    session.alertMessage = "🔵🔵🔵🔵⚪️⚪️⚪️"
+                    session.alertMessage = "🔵🔵🔵🔵🔵⚪️⚪️"
                     JournalNFC.shared.noter(.etape, "Contrats (SFI 09)")
                     for i in 1...4 {
                         guard let contractBitstring = try await lireSiPresent(carte, UInt8(i), 0x09) else { continue }
@@ -417,17 +430,6 @@ extension NFCReader: NFCTagReaderSessionDelegate {
                             parsedContract["BetterContract"] = entree
                         }
                         self.tagContracts.append(parsedContract)
-                    }
-
-                    // Events
-                    session.alertMessage = "🔵🔵🔵🔵🔵⚪️⚪️"
-                    JournalNFC.shared.noter(.etape, "Événements (SFI 08)")
-                    for i in 1...3 {
-                        guard let eventBitstring = try await lireSiPresent(carte, UInt8(i), 0x08) else { continue }
-                        let parsedEvent = parseStructure(bitstring: eventBitstring, element: IntercodeEvent).0 as! [String: Any]
-                        if ((getBitmapCount(parsedEvent, "EventBitmap") ?? 0) > 0) && (interpretInt(getKey(parsedEvent, "EventContractPointer") ?? "") > 0) {
-                            self.tagEvents.append(parsedEvent)
-                        }
                     }
 
                     // Special Events
