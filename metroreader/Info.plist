@@ -30,6 +30,10 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).scan</string>
 		</dict>
 	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

@@ -130,7 +130,12 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // En arrière-plan, l'app peut être suspendue sans préavis : ce qui
             // reste à écrire s'écrit avant.
-            if phase == .background { Persistance.attendre() }
+            if phase == .background {
+                historyManager.pousserICloud()
+                Persistance.attendre()
+            }
+            // Une notification d'iCloud a pu se perdre pendant l'absence.
+            if phase == .active { historyManager.rafraichirICloud() }
             #if os(iOS)
             lancerLeScanDemande()
             #endif
@@ -420,6 +425,13 @@ final class ActionsRapides: ObservableObject {
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    // CloudKit prévient par des notifications silencieuses qu'une carte a
+    // changé sur un autre appareil : l'historique se met à jour sans attendre.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.registerForRemoteNotifications()
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         configuration.delegateClass = SceneDelegate.self

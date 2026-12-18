@@ -16,6 +16,9 @@ struct ScanRecord: Identifiable, Codable {
     var nickname: String? // Nom personnalisé
     var imageName: String? // Image de pass personnalisée
     var isPinned: Bool = false
+    /// Quand le nom, l'image ou l'épingle ont changé pour la dernière fois :
+    /// entre deux appareils, le plus récent l'emporte.
+    var modifie: Date?
     let cardID: UInt64
     var iccData: String?
     var envData: Data? { didSet { decodes = Decodes() } }
@@ -34,7 +37,7 @@ struct ScanRecord: Identifiable, Codable {
     private var decodes = Decodes()
 
     enum CodingKeys: String, CodingKey {
-        case id, date, nickname, imageName, isPinned, cardID
+        case id, date, nickname, imageName, isPinned, modifie, cardID
         case iccData, envData, contractsData, eventsData, specialEventsData
     }
 
@@ -143,6 +146,7 @@ extension ScanRecord {
         nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
         imageName = try c.decodeIfPresent(String.self, forKey: .imageName)
         isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+        modifie = try c.decodeIfPresent(Date.self, forKey: .modifie)
         cardID = try c.decode(UInt64.self, forKey: .cardID)
         iccData = try c.decodeIfPresent(String.self, forKey: .iccData)
         envData = try c.decodeIfPresent(Data.self, forKey: .envData)

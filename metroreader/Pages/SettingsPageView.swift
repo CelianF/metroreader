@@ -14,6 +14,8 @@ struct SettingsPageView: View {
     @AppStorage("autoLaunchScan") private var autoLaunchScan = false
     #endif
     @AppStorage(HistoryManager.settingKey) private var isHistoryEnabled = false
+    // Allumé d'origine, comme le lit `HistoriqueICloud.reglageActif`.
+    @AppStorage(HistoriqueICloud.settingKey) private var historiqueICloud = true
     #if os(iOS)
     // Éteint par défaut : la valeur par défaut d'un @AppStorage n'écrit rien
     // dans UserDefaults, si bien qu'un interrupteur allumé d'origine se lisait
@@ -109,6 +111,12 @@ struct SettingsPageView: View {
                     Label("Conserver l'historique", systemImage: "clock.arrow.circlepath")
                 }
 
+                if isHistoryEnabled {
+                    Toggle(isOn: $historiqueICloud) {
+                        Label("Synchroniser avec iCloud", systemImage: "icloud")
+                    }
+                }
+
                 #if os(iOS)
                 Toggle(isOn: $locateOnScan) {
                     Label("Relever la position au scan", systemImage: "location")
@@ -179,12 +187,14 @@ struct SettingsPageView: View {
             } footer: {
                 #if os(iOS)
                 Text("""
+                L'historique synchronisé passe par ton compte iCloud, chiffré de bout en bout : seuls tes appareils peuvent le lire.
+
                 La position sert à proposer les arrêts proches d'un arrêt inconnu. Jamais enregistrée ni transmise.
 
                 La notification d'expiration sonne à 9 h, d'après la dernière lecture de la carte : relis-la après un renouvellement.
                 """)
                 #else
-                Text("La notification d'expiration sonne à 9 h, d'après la dernière lecture de la carte : relis-la après un renouvellement.")
+                Text("L'historique synchronisé passe par ton compte iCloud, chiffré de bout en bout : seuls tes appareils peuvent le lire.\n\nLa notification d'expiration sonne à 9 h, d'après la dernière lecture de la carte : relis-la après un renouvellement.")
                 #endif
             }
 
@@ -413,7 +423,9 @@ struct SettingsPageView: View {
                 historyManager.clearAll()
             }
         } message: {
-            Text("Cette action est irréversible. Tous vos scans enregistrés seront supprimés.")
+            Text(isHistoryEnabled && historiqueICloud
+                 ? "Cette action est irréversible. Tous vos scans enregistrés seront supprimés, d'iCloud et de vos autres appareils aussi."
+                 : "Cette action est irréversible. Tous vos scans enregistrés seront supprimés.")
         }
         .alert("Supprimer les données saisies ?", isPresented: $showingJournalAlert) {
             Button("Annuler", role: .cancel) { }

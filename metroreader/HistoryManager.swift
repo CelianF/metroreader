@@ -5,6 +5,7 @@
 //  Created by Antoine Souben-Fink on 30/12/2025.
 //  Edited by Célian Faucille on 10/01/2026.
 
+import Combine
 import Foundation
 
 
@@ -20,13 +21,46 @@ class HistoryManager: ObservableObject {
     /// l'écraser détruirait ce qu'il est seul à contenir.
     private var ecrasable: Bool
 
-    /// Le fichier n'est un paramètre que pour les essais : l'app n'en a qu'un.
+    /// La copie iCloud, tant que l'historique et sa synchro sont allumés.
+    private var icloud: HistoriqueICloud?
+    private let synchronisable: Bool
+    private var observation: AnyCancellable?
+
+    /// Le fichier n'est un paramètre que pour les essais : l'app n'en a qu'un,
+    /// et lui seul se synchronise.
+    @MainActor
     init(fileURL: URL = Persistance.documents.appendingPathComponent("history.json")) {
         self.fileURL = fileURL
         let lu: Persistance.Lecture<ScanRecord> = Persistance.lire(fileURL)
         ecrasable = lu.ecrasable
         history = lu.valeurs
+        synchronisable = fileURL == Persistance.documents.appendingPathComponent("history.json")
+            && ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1"
+        reglerICloud()
+        // Les deux interrupteurs vivent dans UserDefaults, et plus d'un écran
+        // allume l'historique : on suit le réglage plutôt que les écrans.
+        observation = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.reglerICloud() } }
     }
+
+    /// Allume ou coupe la synchro selon les réglages.
+    @MainActor
+    func reglerICloud() {
+        let voulue = synchronisable
+            && UserDefaults.standard.bool(forKey: Self.settingKey)
+            && HistoriqueICloud.reglageActif
+        if voulue, icloud == nil {
+            icloud = HistoriqueICloud(historique: self)
+        } else if !voulue, let actuelle = icloud {
+            actuelle.arreter()
+            icloud = nil
+        }
+    }
+
+    /// Au retour au premier plan, et avant l'arrière-plan.
+    func rafraichirICloud() { icloud?.rafraichir() }
+    func pousserICloud() { icloud?.pousser() }
 
     func saveScan(cardID: UInt64, icc: String, env: [String: Any], contracts: [[String: Any]], events: [[String: Any]], specialEvents: [[String: Any]]) {
         guard UserDefaults.standard.bool(forKey: Self.settingKey) else { return }
@@ -66,6 +100,98 @@ class HistoryManager: ObservableObject {
             history.insert(newRecord, at: 0)
         }
 
+        persistToDisk()
+        icloud?.envoyer(cardID)
+    }
+
+    // MARK: - Ce qui vient d'iCloud
+
+    /// Fond une fiche reçue d'un autre appareil dans celle d'ici, comme une
+    /// carte relue : la lecture la plus récente donne contrat et environnement,
+    /// les validations s'additionnent, et le nom, l'image ou l'épingle
+    /// changés en dernier l'emportent. Rend vrai quand la fiche d'ici en sait
+    /// plus que la distante : il faut la renvoyer.
+    ///
+    /// On compte les validations plutôt que de comparer les blobs : la même
+    /// liste, réencodée, ne sort pas forcément ses clés dans le même ordre, et
+    /// deux appareils se la seraient renvoyée sans fin.
+    @MainActor
+    func recevoir(_ distante: ScanRecord) -> Bool {
+        guard let index = history.firstIndex(where: { $0.cardID == distante.cardID }) else {
+            // Rangée à sa date : la carte n'a pas été lue ici à l'instant.
+            let position = history.firstIndex { !$0.isPinned && $0.date < distante.date } ?? history.endIndex
+            history.insert(distante, at: position)
+            persistToDisk()
+            ExpirationForfait.planifier(cardID: distante.cardID, contrats: distante.contracts)
+            return false
+        }
+
+        let locale = history[index]
+        var fondue = locale
+        var plusIci = false
+
+        let distantePlusRecente = Self.apres(distante.date, locale.date)
+        if distantePlusRecente {
+            fondue.date = distante.date
+            fondue.iccData = distante.iccData
+            fondue.envData = distante.envData
+            fondue.contractsData = distante.contractsData
+        } else if Self.apres(locale.date, distante.date) {
+            plusIci = true
+        }
+
+        let (recente, ancienne) = distantePlusRecente ? (distante, locale) : (locale, distante)
+        let validations = Self.fusionner(recente.events, dans: ancienne.events)
+        if validations.count > locale.events.count {
+            fondue.eventsData = try? JSONSerialization.data(withJSONObject: validations)
+        }
+        let speciales = Self.fusionner(recente.specialEvents, dans: ancienne.specialEvents)
+        if speciales.count > locale.specialEvents.count {
+            fondue.specialEventsData = try? JSONSerialization.data(withJSONObject: speciales)
+        }
+        if validations.count > distante.events.count || speciales.count > distante.specialEvents.count {
+            plusIci = true
+        }
+
+        let ici = locale.modifie ?? .distantPast
+        let la = distante.modifie ?? .distantPast
+        if Self.apres(la, ici) {
+            fondue.nickname = distante.nickname
+            fondue.imageName = distante.imageName
+            fondue.isPinned = distante.isPinned
+            fondue.modifie = distante.modifie
+        } else if Self.apres(ici, la) {
+            plusIci = true
+        } else {
+            // Fiches d'avant la synchro, renommées sans date : un nom ou une
+            // image donnés l'emportent sur leur absence.
+            for cle in [\ScanRecord.nickname, \ScanRecord.imageName] {
+                let dIci = !(locale[keyPath: cle] ?? "").isEmpty
+                let dLa = !(distante[keyPath: cle] ?? "").isEmpty
+                if dLa && !dIci { fondue[keyPath: cle] = distante[keyPath: cle] }
+                if dIci && !dLa { plusIci = true }
+            }
+        }
+
+        history[index] = fondue
+        persistToDisk()
+        if distantePlusRecente {
+            ExpirationForfait.planifier(cardID: fondue.cardID, contrats: fondue.contracts)
+        }
+        return plusIci
+    }
+
+    /// CloudKit garde les dates à la milliseconde : une fiche revenue d'iCloud
+    /// paraîtrait plus vieille que sa copie d'ici, et repartirait sans fin.
+    private static func apres(_ a: Date, _ b: Date) -> Bool {
+        a.timeIntervalSince(b) > 0.001
+    }
+
+    /// Une carte effacée sur un autre appareil.
+    @MainActor
+    func retirerDepuisICloud(_ cardID: UInt64) {
+        guard history.contains(where: { $0.cardID == cardID }) else { return }
+        history.removeAll { $0.cardID == cardID }
         persistToDisk()
     }
 
@@ -108,14 +234,18 @@ class HistoryManager: ObservableObject {
     func setNickname(for cardID: UInt64, to name: String) {
         if let index = history.firstIndex(where: { $0.cardID == cardID }) {
             history[index].nickname = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            history[index].modifie = Date()
             persistToDisk()
+            icloud?.envoyer(cardID)
         }
     }
 
     func setImageName(for cardID: UInt64, to imageName: String) {
         if let index = history.firstIndex(where: { $0.cardID == cardID }) {
             history[index].imageName = imageName
+            history[index].modifie = Date()
             persistToDisk()
+            icloud?.envoyer(cardID)
         }
     }
 
@@ -126,11 +256,14 @@ class HistoryManager: ObservableObject {
 
     /// Retire les fiches désignées, en une seule écriture.
     func supprimer(_ ids: Set<UUID>) {
+        icloud?.retirer(history.filter { ids.contains($0.id) }.map(\.cardID))
         history.removeAll { ids.contains($0.id) }
         persistToDisk()
     }
 
+    /// Efface aussi les cartes d'iCloud, donc des autres appareils.
     func clearAll() {
+        icloud?.retirer(history.map(\.cardID))
         history = []
         Persistance.effacer(fileURL)
         // Le fichier parti, plus rien à protéger.
@@ -140,7 +273,9 @@ class HistoryManager: ObservableObject {
     func togglePin(for record: ScanRecord) {
         guard let index = history.firstIndex(where: { $0.id == record.id }) else { return }
         history[index].isPinned.toggle()
+        history[index].modifie = Date()
         persistToDisk()
+        icloud?.envoyer(history[index].cardID)
     }
 
     var pinnedRecords: [ScanRecord] {
