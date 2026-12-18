@@ -26,6 +26,10 @@ struct SettingsPageView: View {
     @AppStorage(TimerSettings.sale) private var saleTimer = true
     @AppStorage(TimerSettings.validite) private var validiteTimer = true
     @AppStorage(PrixSettings.afficher) private var afficherPrix = false
+    // Éteint par défaut : le système demande son autorisation à l'allumage.
+    @AppStorage(ExpirationForfait.settingKey) private var notifierExpiration = false
+    @AppStorage(ExpirationForfait.delaiKey) private var delaiExpiration = 0
+    @State private var notificationsRefusees = false
     
     @ObservedObject private var journal = ManualEntries.shared
 
@@ -71,6 +75,17 @@ struct SettingsPageView: View {
         withAnimation { modeDebug = true }
     }
 
+    private func basculerNotification(_ active: Bool) async {
+        guard active else {
+            ExpirationForfait.annulerTout()
+            notificationsRefusees = false
+            return
+        }
+        let permise = await ExpirationForfait.demanderAutorisation()
+        notificationsRefusees = !permise
+        if permise { ExpirationForfait.planifierHistorique(historyManager.history) }
+    }
+
     var body: some View {
         List {
             Section {
@@ -101,11 +116,53 @@ struct SettingsPageView: View {
                     }
                 }
                 #endif
+
+                Toggle(isOn: $notifierExpiration) {
+                    Label("Prévenir à l'expiration du forfait", systemImage: "bell")
+                }
+                .onChange(of: notifierExpiration) { _, active in
+                    Task { await basculerNotification(active) }
+                }
+                .task {
+                    guard notifierExpiration else { return }
+                    notificationsRefusees = await ExpirationForfait.refuseeParLeSysteme()
+                }
+
+                if notifierExpiration {
+                    Stepper(value: $delaiExpiration, in: 0...ExpirationForfait.delaiMax) {
+                        HStack {
+                            Text("Prévenir")
+                            Spacer()
+                            Text(ExpirationForfait.libelle(delaiJours: delaiExpiration))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: delaiExpiration) { _, _ in
+                        ExpirationForfait.planifierHistorique(historyManager.history)
+                    }
+                }
+
+                if notifierExpiration, notificationsRefusees {
+                    #if os(iOS)
+                    if let reglages = URL(string: UIApplication.openSettingsURLString) {
+                        Link(destination: reglages) {
+                            Label("Autoriser dans les réglages de l'iPhone", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    #endif
+                }
             } header: {
                 Text("Comportement")
             } footer: {
                 #if os(iOS)
-                Text("La position sert à proposer les arrêts proches d'un arrêt inconnu. Jamais enregistrée ni transmise.")
+                Text("""
+                La position sert à proposer les arrêts proches d'un arrêt inconnu. Jamais enregistrée ni transmise.
+
+                La notification d'expiration sonne à 9 h, d'après la dernière lecture de la carte : relis-la après un renouvellement.
+                """)
+                #else
+                Text("La notification d'expiration sonne à 9 h, d'après la dernière lecture de la carte : relis-la après un renouvellement.")
                 #endif
             }
 

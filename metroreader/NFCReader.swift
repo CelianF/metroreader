@@ -224,6 +224,7 @@ class NFCReader: NSObject, ObservableObject {
                         events: self.tagEvents,
                         specialEvents: self.tagSpecialEvents
                     )
+                    ExpirationForfait.planifier(cardID: self.cardID, contrats: self.tagContracts)
                 }
             }
         } catch {
@@ -453,6 +454,11 @@ extension NFCReader: NFCTagReaderSessionDelegate {
                     // passer par ici, et l'abandon par l'utilisateur non plus.
                     self.isReadComplete = true
                     JournalNFC.shared.noter(.etape, "Lecture complète : \(self.tagContracts.count) contrat(s), \(self.tagEvents.count) événement(s), \(self.tagSpecialEvents.count) spécial(aux)")
+                    // Le passe peut être retiré dès maintenant : la feuille, elle, reste
+                    // ouverte quelques secondes de plus, le temps qu'iOS la ferme. Le
+                    // retour haptique dit que c'est fini sans attendre.
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    JournalNFC.shared.noter(.etape, "Fermeture demandée (invalidate)")
                     session.invalidate()
 
                     self.historyManager?.saveScan(
@@ -463,6 +469,7 @@ extension NFCReader: NFCTagReaderSessionDelegate {
                         events: self.tagEvents,
                         specialEvents: self.tagSpecialEvents
                     )
+                    ExpirationForfait.planifier(cardID: self.cardID, contrats: self.tagContracts)
                 } catch {
                     JournalNFC.shared.noter(.erreur, "Échec : \(messageDEchec(error)) — \(error)")
                     session.invalidate(errorMessage: messageDEchec(error))
