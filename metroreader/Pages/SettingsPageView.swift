@@ -29,6 +29,7 @@ struct SettingsPageView: View {
     // Éteint par défaut : le système demande son autorisation à l'allumage.
     @AppStorage(ExpirationForfait.settingKey) private var notifierExpiration = false
     @AppStorage(ExpirationForfait.delaiKey) private var delaiExpiration = 0
+    @AppStorage(ExpirationForfait.cartesExcluesKey) private var cartesExclues = ""
     @State private var notificationsRefusees = false
     
     @ObservedObject private var journal = ManualEntries.shared
@@ -73,6 +74,14 @@ struct SettingsPageView: View {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         #endif
         withAnimation { modeDebug = true }
+    }
+
+    /// « Toutes », ou combien de cartes de l'historique sont suivies.
+    private var resumeDesCartesSuivies: String {
+        let exclues = ExpirationForfait.cartesExclues(cartesExclues)
+        let cartes = historyManager.history
+        let suivies = cartes.filter { !exclues.contains($0.cardID) }.count
+        return suivies == cartes.count ? "Toutes" : "\(suivies) sur \(cartes.count)"
     }
 
     private func basculerNotification(_ active: Bool) async {
@@ -139,6 +148,19 @@ struct SettingsPageView: View {
                     }
                     .onChange(of: delaiExpiration) { _, _ in
                         ExpirationForfait.planifierHistorique(historyManager.history)
+                    }
+                }
+
+                if notifierExpiration {
+                    NavigationLink {
+                        CartesSuiviesView(historyManager: historyManager)
+                    } label: {
+                        HStack {
+                            Text("Cartes")
+                            Spacer()
+                            Text(resumeDesCartesSuivies)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
 

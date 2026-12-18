@@ -37,6 +37,24 @@ enum ExpirationForfait {
 
     static var active: Bool { UserDefaults.standard.bool(forKey: settingKey) }
 
+    /// Les cartes qu'on a écartées, leurs numéros séparés par des virgules.
+    /// Toute carte est suivie d'office, y compris celle qu'on lira demain pour la
+    /// première fois : seules les exceptions s'enregistrent.
+    static let cartesExcluesKey = "notifExpirationCartesExclues"
+
+    static func cartesExclues(_ brut: String) -> Set<UInt64> {
+        Set(brut.split(separator: ",").compactMap { UInt64($0) })
+    }
+
+    static func encoder(_ cartes: Set<UInt64>) -> String {
+        cartes.sorted().map(String.init).joined(separator: ",")
+    }
+
+    static func estSuivie(cardID: UInt64) -> Bool {
+        let brut = UserDefaults.standard.string(forKey: cartesExcluesKey) ?? ""
+        return !cartesExclues(brut).contains(cardID)
+    }
+
     static var delaiJours: Int {
         min(max(UserDefaults.standard.integer(forKey: delaiKey), 0), delaiMax)
     }
@@ -126,7 +144,7 @@ enum ExpirationForfait {
     /// Reprogramme les notifications de cette carte : celles d'une lecture
     /// précédente sautent, la carte a pu être rechargée depuis.
     static func planifier(cardID: UInt64, contrats: [[String: Any]]) {
-        guard active else { return }
+        guard active, estSuivie(cardID: cardID) else { return }
         let centre = UNUserNotificationCenter.current()
         let identifiants = "\(prefixe)\(cardID)-"
         let echeances = echeances(contrats: contrats)
@@ -165,6 +183,16 @@ enum ExpirationForfait {
     static func planifierHistorique(_ historique: [ScanRecord]) {
         for carte in historique {
             planifier(cardID: carte.cardID, contrats: carte.contracts)
+        }
+    }
+
+    /// Une carte écartée : plus rien ne doit sonner pour elle.
+    static func annuler(cardID: UInt64) {
+        let centre = UNUserNotificationCenter.current()
+        let identifiants = "\(prefixe)\(cardID)-"
+        centre.getPendingNotificationRequests { enAttente in
+            centre.removePendingNotificationRequests(
+                withIdentifiers: enAttente.map(\.identifier).filter { $0.hasPrefix(identifiants) })
         }
     }
 
