@@ -203,12 +203,6 @@ struct SignalerProblemeView: View {
                     Spacer()
                     if !passChoisis.isEmpty { retirer("Retirer les pass") { passChoisis = [] } }
                 }
-            } footer: {
-                if !passChoisis.isEmpty {
-                    Label("Un pass joint contient son numéro, son nom, ses contrats et tous ses trajets de l'historique.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
             }
             // Deux boutons sur une ligne : sans style, la ligne les presserait tous.
             .buttonStyle(.borderless)
