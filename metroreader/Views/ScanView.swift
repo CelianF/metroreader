@@ -268,7 +268,8 @@ struct ScanView: View {
     private func annoncerALaBarre() {
         actionsDuDuo.carteAffichee = true
         actionsDuDuo.peutPersonnaliser = canPersonalize
-        if !tagEnvHolder.isEmpty, let export {
+        // Le partage du fichier brut est un outil de debug.
+        if modeDebug, !tagEnvHolder.isEmpty, let export {
             actionsDuDuo.export = ExportFile(
                 fileName: "\(cardID)_\(Self.jourDExport.string(from: Date())).metropass", contenu: export)
             actionsDuDuo.titreExport = "Données Navigo \(cardID)"
@@ -707,7 +708,7 @@ struct ScanView: View {
                     }
                 }
 
-                if !tagEnvHolder.isEmpty, let export {
+                if modeDebug, !tagEnvHolder.isEmpty, let export {
                     ShareLink(
                         item: ExportFile(fileName: "\(cardID)_\(Self.jourDExport.string(from: Date())).metropass", contenu: export),
                         preview: SharePreview("Données Navigo \(cardID)")
@@ -716,7 +717,7 @@ struct ScanView: View {
                             Image(systemName: "square.and.arrow.up").droitSurLeDuo()
                         }
                     }
-                } else {
+                } else if modeDebug {
                     // Optional: Disabled placeholder so the UI doesn't "jump"
                     Label("Exporter", systemImage: "square.and.arrow.up")
                         .opacity(0.5)
@@ -730,6 +731,7 @@ struct ScanView: View {
         // pas.
         .onAppear { if partie.montreLaCarte { annoncerALaBarre() } }
         .onChange(of: canPersonalize) { if partie.montreLaCarte { annoncerALaBarre() } }
+        .onChange(of: modeDebug) { if partie.montreLaCarte { annoncerALaBarre() } }
         .onDisappear {
             guard partie.montreLaCarte else { return }
             actionsDuDuo.carteAffichee = false

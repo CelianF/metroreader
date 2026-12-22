@@ -34,7 +34,8 @@ struct ShippedGate: Decodable, Identifiable {
 
 
 public class GateCorrections {
-    static let all: [ShippedGate] = DonneesLivrees.charger("GateCorrections", comme: [ShippedGate].self) ?? []
+    static let all: [ShippedGate] = CorrectionsServeur.fichier?.portes
+        ?? DonneesLivrees.charger("GateCorrections", comme: [ShippedGate].self) ?? []
 
     /// Une porte relevée : exploitant, lieu et numéro de porte. Chaque
     /// validation affichée la cherche, parfois plusieurs fois.
@@ -76,11 +77,6 @@ public class GateCorrections {
         return all.first {
             $0.provider_id == 2 && $0.location_id >> 8 == location >> 8 && $0.gate == location & 0xFF
         }
-    }
-
-    /// La gare de la porte, telle que le référentiel la nomme.
-    static func station(_ porte: ShippedGate) -> NavigoStationInfo? {
-        NavigoStations.find(porte.provider_id, nil, porte.location_id, "Train")
     }
 
     private static func entier(_ eventInfo: [String: Any], _ cle: String) -> Int? {

@@ -26,7 +26,7 @@ import Foundation
 /// l'utilisateur, effaçable d'un geste depuis les Réglages, et il ne doit pas
 /// porter ce que l'app livre — l'utilisateur corrige nos erreurs, il n'en
 /// hérite pas comme des siennes.
-struct LineCorrection: Decodable, Identifiable {
+struct LineCorrection: Decodable {
     /// Ce que la carte annonce
     let provider_id: Int
     let line_id: Int
@@ -50,25 +50,12 @@ struct LineCorrection: Decodable, Identifiable {
     let name: String?
     let background_color: String?
     let text_color: String?
-
-    var id: String { "\(provider_id)|\(line_id)|\(mode)" }
-
-    /// Le jour du constat, quand il se laisse lire.
-    var jour: Date? {
-        constate.flatMap { Self.formatConstat.date(from: $0) }
-    }
-
-    private static let formatConstat: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter
-    }()
 }
 
 
 public class LineCorrections {
-    static let all: [LineCorrection] = DonneesLivrees.charger("LineCorrections", comme: [LineCorrection].self) ?? []
+    static let all: [LineCorrection] = CorrectionsServeur.fichier?.lignes
+        ?? DonneesLivrees.charger("LineCorrections", comme: [LineCorrection].self) ?? []
 
     private static let index: [CleReseau: LineCorrection] = {
         Dictionary(all.map { (cle($0.provider_id, $0.line_id, $0.mode), $0) },
@@ -82,21 +69,6 @@ public class LineCorrections {
     /// Décode la table et bâtit son index.
     static func prechauffer() {
         _ = index
-    }
-
-    /// Rangées par exploitant, puis par course — comme le journal des saisies
-    /// se parcourt, et comme un réseau se lit.
-    static var parExploitant: [(providerId: Int, corrections: [LineCorrection])] {
-        var ordre: [Int] = []
-        var groupes: [Int: [LineCorrection]] = [:]
-        for correction in all {
-            if groupes[correction.provider_id] == nil { ordre.append(correction.provider_id) }
-            groupes[correction.provider_id, default: []].append(correction)
-        }
-        return ordre
-            .sorted { interpretServiceProviderShortName($0)
-                        .localizedStandardCompare(interpretServiceProviderShortName($1)) == .orderedAscending }
-            .map { ($0, (groupes[$0] ?? []).sorted { $0.line_id < $1.line_id }) }
     }
 
     /// La ligne corrigée pour cette course, quand il y en a une.
@@ -132,11 +104,5 @@ public class LineCorrections {
                               line_id: line_id,
                               background_color: correction.background_color ?? LineEntry.defaultBackground,
                               text_color: correction.text_color ?? LineEntry.defaultText)
-    }
-
-    /// La ligne que désigne une correction, pour l'écran qui les donne à lire.
-    static func ligne(_ correction: LineCorrection) -> NavigoLineInfo? {
-        corrected(correction.provider_id, correction.line_id, correction.mode,
-                  parmi: NavigoLines.allLines)
     }
 }

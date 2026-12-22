@@ -35,6 +35,8 @@ actor PartageArrets {
     private static let cleKey = "partageArretsCle"
     private static let etagKey = "partageArretsEtag"
     private static let recuKey = "partageArretsRecu"
+    private static let etagCorrectionsKey = "partageCorrectionsEtag"
+    private static let recuCorrectionsKey = "partageCorrectionsRecu"
 
     static var actif: Bool { UserDefaults.standard.bool(forKey: settingKey) }
 
@@ -165,6 +167,7 @@ actor PartageArrets {
         // Chacun de son côté : un envoi refusé n'empêche pas de recevoir. Un
         // retrait demandé, lui, se fait même partage éteint.
         await tenter("réception") { if Self.actif { try await recevoir() } }
+        await tenter("corrections") { if Self.actif { try await recevoirLesCorrections() } }
         await tenter("envoi") { if Self.actif { try await envoyer() } }
         await tenter("retrait") { try await retirer() }
     }
@@ -178,8 +181,10 @@ actor PartageArrets {
     func eteindre() async {
         attente?.cancel()
         ArretsCommunaute.shared.effacer()
-        UserDefaults.standard.removeObject(forKey: Self.etagKey)
-        UserDefaults.standard.removeObject(forKey: Self.recuKey)
+        CorrectionsServeur.effacer()
+        for cle in [Self.etagKey, Self.recuKey, Self.etagCorrectionsKey, Self.recuCorrectionsKey] {
+            UserDefaults.standard.removeObject(forKey: cle)
+        }
         await prevenirLesVues()
     }
 
@@ -199,26 +204,37 @@ actor PartageArrets {
     // MARK: Échanges
 
     private func recevoir() async throws {
+        // Lisible sur le web, la liste montrerait les quartiers des premiers à
+        // partager : le serveur ne la donne qu'à l'app.
+        let neuve = try await telecharger("arrets", existe: ArretsCommunaute.shared.existe,
+                                          etag: Self.etagKey, recu: Self.recuKey,
+                                          garder: ArretsCommunaute.shared.remplacer)
+        if neuve { await prevenirLesVues() }
+    }
+
+    private func recevoirLesCorrections() async throws {
+        _ = try await telecharger("corrections", existe: CorrectionsServeur.existe,
+                                  etag: Self.etagCorrectionsKey, recu: Self.recuCorrectionsKey,
+                                  garder: CorrectionsServeur.remplacer)
+    }
+
+    /// Un fichier entier, au plus une fois par heure, par une demande signée comme
+    /// un envoi. Vrai quand une version neuve est rangée.
+    private func telecharger(_ route: String, existe: Bool, etag: String, recu: String,
+                             garder: (Data) -> Bool) async throws -> Bool {
         let reglages = UserDefaults.standard
-        let existe = ArretsCommunaute.shared.existe
-        if existe, let recu = reglages.object(forKey: Self.recuKey) as? Date,
-           abs(recu.timeIntervalSinceNow) < 3600 { return }
-        var requete = URLRequest(url: Self.serveur.appendingPathComponent("arrets.json"))
-        if existe, let etag = reglages.string(forKey: Self.etagKey) {
-            requete.setValue(etag, forHTTPHeaderField: "If-None-Match")
-        }
-        let (data, reponse) = try await session.data(for: requete)
-        guard let http = reponse as? HTTPURLResponse else { throw Echec.indisponible }
+        if existe, let date = reglages.object(forKey: recu) as? Date, abs(date.timeIntervalSinceNow) < 3600 { return false }
+        let (data, http) = try await poster(route, Lecture(etag: existe ? reglages.string(forKey: etag) : nil))
         // Le partage a pu s'éteindre pendant la requête.
-        guard Self.actif else { return }
-        if http.statusCode == 200 {
-            guard ArretsCommunaute.shared.remplacer(par: data) else { throw Echec.indisponible }
-            reglages.set(http.value(forHTTPHeaderField: "ETag"), forKey: Self.etagKey)
-            await prevenirLesVues()
-        } else if http.statusCode != 304 {
-            throw Echec.refus(http.statusCode, "")
+        guard Self.actif else { return false }
+        // 204 : rien n'a changé.
+        let neuve = http.statusCode != 204
+        if neuve {
+            guard garder(data) else { throw Echec.indisponible }
+            reglages.set(http.value(forHTTPHeaderField: "ETag"), forKey: etag)
         }
-        reglages.set(Date(), forKey: Self.recuKey)
+        reglages.set(Date(), forKey: recu)
+        return neuve
     }
 
     private func envoyer() async throws {
@@ -277,6 +293,7 @@ actor PartageArrets {
     }
 
     private struct Signalement: Encodable { let arret: Envoi; let nom: String }
+    private struct Lecture: Encodable { let etag: String? }
 
     // MARK: App Attest
 
@@ -299,7 +316,7 @@ actor PartageArrets {
         }
     }
 
-    private func requete(_ route: String, corps: Data? = nil, entetes: [String: String] = [:]) async throws -> Data {
+    private func requete(_ route: String, corps: Data? = nil, entetes: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
         var r = URLRequest(url: Self.serveur.appendingPathComponent(route))
         if let corps {
             r.httpMethod = "POST"
@@ -314,11 +331,11 @@ actor PartageArrets {
             if erreur == "banni" { UserDefaults.standard.set(true, forKey: Self.banniKey) }
             throw Echec.refus(http.statusCode, erreur)
         }
-        return data
+        return (data, http)
     }
 
     private func demanderUnDefi() async throws -> String {
-        try JSONDecoder().decode(Defi.self, from: await requete("defi")).defi
+        try JSONDecoder().decode(Defi.self, from: await requete("defi").0).defi
     }
 
     /// Ce qui laisse Apple, et Apple seule, reconnaître un appareil banni.
@@ -331,7 +348,7 @@ actor PartageArrets {
     private func cleAttestee() async throws -> String {
         if let connue = UserDefaults.standard.string(forKey: Self.cleKey) { return connue }
         let service = DCAppAttestService.shared
-        // Absent du simulateur : on y reçoit, on n'y envoie pas.
+        // Absent du simulateur : rien n'y part ni n'y arrive.
         guard service.isSupported else { throw Echec.indisponible }
         let cle = try await service.generateKey()
         let defi = try await demanderUnDefi()
@@ -344,15 +361,17 @@ actor PartageArrets {
         return cle
     }
 
-    private func poster<T: Encodable>(_ route: String, _ contenu: T, encore: Bool = true) async throws {
+    @discardableResult
+    private func poster<T: Encodable>(_ route: String, _ contenu: T,
+                                      encore: Bool = true) async throws -> (Data, HTTPURLResponse) {
         do {
             let cle = try await cleAttestee()
             let defi = try await demanderUnDefi()
             let corps = try JSONEncoder().encode(Signe(contenu: contenu, defi: defi, jeton: await jeton()))
             let signature = try await DCAppAttestService.shared
                 .generateAssertion(cle, clientDataHash: Data(SHA256.hash(data: corps)))
-            _ = try await requete(route, corps: corps,
-                                  entetes: ["X-Cle": cle, "X-Signature": signature.base64EncodedString()])
+            return try await requete(route, corps: corps,
+                                     entetes: ["X-Cle": cle, "X-Signature": signature.base64EncodedString()])
         } catch {
             // Une clé perdue — app restaurée sur un autre iPhone, appareil oublié
             // du serveur après un an — se refait, une fois.
@@ -362,7 +381,7 @@ actor PartageArrets {
             }
             guard perdue, encore else { throw error }
             UserDefaults.standard.removeObject(forKey: Self.cleKey)
-            try await poster(route, contenu, encore: false)
+            return try await poster(route, contenu, encore: false)
         }
     }
 

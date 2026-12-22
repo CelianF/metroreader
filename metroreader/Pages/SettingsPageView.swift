@@ -237,26 +237,12 @@ struct SettingsPageView: View {
 
             Section {
                 NavigationLink {
-                    ShippedCorrectionsView()
-                } label: {
-                    Label("Corrections livrées", systemImage: "checkmark.seal")
-                }
-                .eteint(quand: LineCorrections.all.isEmpty && StopCorrections.consultables.isEmpty
-                        && StopCorrections.deLigne.isEmpty && GateCorrections.all.isEmpty)
-            } header: {
-                Text("Données")
-            } footer: {
-                Text("Corrections fournies avec l'app, en lecture seule. Tes saisies passent devant.")
-            }
-
-            Section {
-                NavigationLink {
                     ManualDataView()
                 } label: {
                     Label("Données saisies", systemImage: "tablecells")
                 }
 
-                if let data = journal.export {
+                if modeDebug, let data = journal.export {
                     ShareLink(item: ManualEntriesFile(data: data, fileName: "donnees-saisies.json"),
                               preview: SharePreview("Données saisies")) {
                         Label("Partager", systemImage: "square.and.arrow.up")
@@ -270,8 +256,10 @@ struct SettingsPageView: View {
                     Label("Supprimer", systemImage: "trash")
                 }
                 .destructrice(vide: journal.isEmpty && journal.ignoredStops.isEmpty)
+            } header: {
+                Text("Données")
             } footer: {
-                Text("Les réseaux, lignes et arrêts que tu as identifiés. Partage-les pour enrichir l'app.")
+                Text("Les réseaux, lignes et arrêts que tu as identifiés.")
             }
 
             #if os(iOS)

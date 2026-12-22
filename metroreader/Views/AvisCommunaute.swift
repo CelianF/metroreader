@@ -109,7 +109,7 @@ struct PartageArretsSection: View {
 
             C'est anonyme, et la base est chiffrée. Le serveur ne garde aucun lien lisible entre tes arrêts. En cas de spam, une clé gardée hors du serveur permet de retirer tous les envois d'un même appareil.
 
-            Les noms partagés sont publics, sous licence ODbL.
+            La liste ne se consulte pas sur le web : seule l'app la reçoit, chez ceux qui partagent aussi. Noms sous licence ODbL.
             """)
         }
         .confirmationDialog("Retirer tes arrêts du serveur ?", isPresented: $confirmation, titleVisibility: .visible) {

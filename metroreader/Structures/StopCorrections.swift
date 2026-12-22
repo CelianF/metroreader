@@ -15,12 +15,13 @@ import Foundation
 /// donc anonymes, un nombre et rien d'autre.
 ///
 /// Ce que l'exploitant transmet directement comble ce trou. C'est de la donnée
-/// livrée, pas du journal : elle se lit dans les Réglages mais ne s'y modifie
-/// pas, et les saisies de l'utilisateur passent devant.
+/// livrée, pas du journal : elle ne se montre pas dans l'app, et les saisies de
+/// l'utilisateur passent devant. Le serveur la tient à jour, voir
+/// `CorrectionsServeur`.
 ///
 /// La table sert aussi de coffre : elle garde une copie des arrêts de bus RATP
 /// qu'IDFM ne publie plus, pour qu'une régénération du référentiel ne les
-/// perde pas. Cette copie-là ne se consulte pas — voir `consultables`.
+/// perde pas.
 struct ShippedStop: Decodable {
     let provider_id: Int
     let location_id: Int
@@ -39,19 +40,7 @@ struct ShippedStop: Decodable {
     let constate: String?
     let fonde_sur: String?
     let raison: String?
-
-    /// Le jour du constat, quand il se laisse lire.
-    var jour: Date? {
-        constate.flatMap { formatConstat.date(from: $0) }
-    }
 }
-
-private let formatConstat: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd"
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    return formatter
-}()
 
 /// Un arrêt de ligne : l'exploitant annoncé, la course, le code et le mode.
 private struct CleArretDeLigne: Hashable {
@@ -63,7 +52,8 @@ private struct CleArretDeLigne: Hashable {
 
 
 public class StopCorrections {
-    static let all: [ShippedStop] = DonneesLivrees.charger("StopCorrections", comme: [ShippedStop].self) ?? []
+    static let all: [ShippedStop] = CorrectionsServeur.fichier?.arrets
+        ?? DonneesLivrees.charger("StopCorrections", comme: [ShippedStop].self) ?? []
 
     private static let index: [CleReseau: ShippedStop] = {
         Dictionary(all.filter { $0.line_id == nil }
@@ -82,50 +72,10 @@ public class StopCorrections {
                    uniquingKeysWith: { first, _ in first })
     }()
 
-    /// Les lignes redressées, et leurs arrêts, dans l'ordre du fichier.
-    static var parLigne: [(providerId: Int, lineId: Int, mode: String, arrets: [ShippedStop])] {
-        var ordre: [CleArretDeLigne] = []
-        var arrets: [CleArretDeLigne: [ShippedStop]] = [:]
-        for arret in deLigne {
-            let cle = CleArretDeLigne(exploitant: arret.provider_id, course: arret.line_id ?? 0, numero: 0, mode: arret.mode)
-            if arrets[cle] == nil { ordre.append(cle) }
-            arrets[cle, default: []].append(arret)
-        }
-        return ordre.map { ($0.exploitant, $0.course, $0.mode, arrets[$0] ?? []) }
-    }
-
-    /// Décode la table, bâtit son index et trie ce qui reste consultable.
+    /// Décode la table et bâtit ses index.
     static func prechauffer() {
         _ = index
         _ = indexDeLigne
-        _ = consultables
-    }
-
-    /// Celles que l'app peut encore rendre : les arrêts dont le référentiel ne
-    /// déclare pas le code.
-    ///
-    /// Les deux tiers de la table en sont la copie conforme — les arrêts de bus
-    /// RATP qu'IDFM ne publie plus, gardés ici pour qu'une régénération du
-    /// référentiel ne les perde pas. Utiles à ce titre, ils ne sont jamais lus :
-    /// les annoncer dans les Réglages promettait des noms que rien ne va plus
-    /// chercher.
-    static let consultables: [ShippedStop] =
-        all.filter { $0.line_id == nil && !NavigoStations.declare($0.provider_id, $0.location_id, $0.mode) }
-
-    /// Les arrêts consultables d'un exploitant.
-    static func arrets(exploitant: Int) -> [ShippedStop] {
-        consultables.filter { $0.provider_id == exploitant }
-    }
-
-    /// Les exploitants couverts, et combien d'arrêts pour chacun.
-    static var parExploitant: [(providerId: Int, arrets: Int)] {
-        var ordre: [Int] = []
-        var compte: [Int: Int] = [:]
-        for arret in consultables {
-            if compte[arret.provider_id] == nil { ordre.append(arret.provider_id) }
-            compte[arret.provider_id, default: 0] += 1
-        }
-        return ordre.map { ($0, compte[$0] ?? 0) }
     }
 
     /// Le nom livré pour ce code, quand le référentiel n'en dit rien.
