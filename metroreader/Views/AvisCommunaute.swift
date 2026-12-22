@@ -64,6 +64,8 @@ struct AvisCommunaute: View {
 struct PatchsOfficielsSection: View {
     // Allumé d'origine, comme le lit `DonneesServeur.actif`.
     @AppStorage(DonneesServeur.settingKey) private var actif = true
+    // Lu pour se redessiner à la réception d'un patch.
+    @AppStorage(DonneesServeur.patchKey) private var recu: Data?
 
     var body: some View {
         Section {
@@ -71,6 +73,18 @@ struct PatchsOfficielsSection: View {
                 Label("Patchs officiels", systemImage: "checkmark.arrow.trianglehead.counterclockwise")
             }
             .onChange(of: actif) { appliquer() }
+
+            if actif {
+                LabeledContent("Version") {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(recu == nil ? "Aucun patch reçu" : DonneesServeur.patch?.libelle ?? "Aucun patch reçu")
+                        if recu != nil, DonneesServeur.enAttente {
+                            Text("S'applique au prochain lancement")
+                                .font(.caption)
+                        }
+                    }
+                }
+            }
         } footer: {
             Text("Reçoit les corrections, prix et forfaits publiés par les développeurs, sans attendre une mise à jour de l'app. Rien de toi ne part. Un patch s'applique au lancement suivant.")
         }
@@ -90,6 +104,8 @@ struct PartageArretsSection: View {
     @AppStorage(PartageArrets.settingKey) private var actif = false
     @AppStorage(PartageArrets.banniKey) private var banni = false
     @AppStorage(PartageArrets.nombreKey) private var nombre = 0
+    /// Prévenu quand la liste de la communauté arrive ou s'efface.
+    @ObservedObject private var journal = ManualEntries.shared
     @State private var confirmation = false
     @State private var retraitEnCours = false
     @State private var echec = false
@@ -108,6 +124,10 @@ struct PartageArretsSection: View {
                     if allume { await PartageArrets.shared.synchroniser() }
                     else { await PartageArrets.shared.eteindre() }
                 }
+            }
+
+            if actif {
+                LabeledContent("Arrêts reçus", value: ArretsCommunaute.shared.nombre.formatted())
             }
 
             if banni {

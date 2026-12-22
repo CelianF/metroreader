@@ -23,14 +23,34 @@ enum DonneesServeur {
         UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true
     }
 
-    /// Les tables reçues, qui remplacent celles de l'app.
-    static var recues: [String] {
-        guard actif else { return [] }
-        return ((try? FileManager.default.contentsOfDirectory(atPath: dossier.path)) ?? [])
-            .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }.sorted()
+    /// Le dernier patch reçu, tel que le serveur le numérote.
+    struct Patch: Codable {
+        let numero: Int
+        /// « 2026-12-22 »
+        let date: String
+
+        /// « Patch 3 · 22 décembre 2026 »
+        var libelle: String {
+            guard let jour = try? Date(date, strategy: .iso8601.year().month().day()) else { return "Patch \(numero)" }
+            // Lue à minuit UTC : affichée à la même heure, elle ne recule pas d'un jour.
+            var format = Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "fr_FR"))
+            format.timeZone = .gmt
+            return "Patch \(numero) · \(jour.formatted(format))"
+        }
     }
 
+    static let patchKey = "patchOfficielRecu"
+
+    static var patch: Patch? {
+        guard actif, let data = UserDefaults.standard.data(forKey: patchKey) else { return nil }
+        return try? JSONDecoder().decode(Patch.self, from: data)
+    }
+
+    /// Des tables ont changé depuis le lancement : elles serviront au prochain.
+    nonisolated(unsafe) private(set) static var enAttente = false
+
     private struct Reponse: Decodable {
+        let patch: Patch?
         let version: Int
         /// Toutes les tables que le serveur tient, y compris celles qu'on a déjà.
         let noms: [String]
@@ -72,14 +92,20 @@ enum DonneesServeur {
             try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
             for (nom, texte) in reponse.tables where connues[nom] != nil {
                 try Data(texte.utf8).write(to: url(nom), options: .atomic)
+                enAttente = true
             }
         } catch { return false }
         // Une table retirée du serveur rend la main à celle du bundle.
         for nom in connues.keys where !reponse.noms.contains(nom) {
-            try? FileManager.default.removeItem(at: url(nom))
+            if (try? FileManager.default.removeItem(at: url(nom))) != nil { enAttente = true }
         }
+        // En dernier : c'est lui qui fait se redessiner les Réglages.
+        UserDefaults.standard.set(try? JSONEncoder().encode(reponse.patch), forKey: patchKey)
         return true
     }
 
-    static func effacer() { try? FileManager.default.removeItem(at: dossier) }
+    static func effacer() {
+        try? FileManager.default.removeItem(at: dossier)
+        UserDefaults.standard.removeObject(forKey: patchKey)
+    }
 }

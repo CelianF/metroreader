@@ -121,8 +121,8 @@ struct Environnement {
                 .replacingOccurrences(of: "UICTContentSizeCategory", with: "")),
             ("Partage", ouiNon(PartageArrets.actif)),
             ("Patchs officiels", ouiNon(DonneesServeur.actif)),
-            ("Tables du serveur", DonneesServeur.recues.isEmpty ? "aucune"
-                : String(DonneesServeur.recues.joined(separator: ", ").prefix(60))),
+            ("Patch reçu", DonneesServeur.patch?.libelle ?? "aucun"),
+            ("Arrêts communautaires", ArretsCommunaute.shared.nombre.formatted()),
             ("Historique", ouiNon(reglages.bool(forKey: HistoryManager.settingKey))),
             ("Position au scan", ouiNon(reglages.bool(forKey: LocationProvider.settingKey))),
             ("Mode debug", ouiNon(reglages.bool(forKey: ModeDebug.deverrouille))),

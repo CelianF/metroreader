@@ -93,7 +93,8 @@ final class ArretsCommunaute {
 
     var existe: Bool { FileManager.default.fileExists(atPath: Self.url.path) }
 
-    var nombre: Int { verrou.withLock { index.count } }
+    /// Combien d'arrêts sont chargés.
+    var nombre: Int { verrou.withLock { index.values.reduce(0) { $0 + $1.count } } }
 
     /// Remplace la table. Faux quand le fichier reçu ne se lit pas : on garde l'ancienne.
     func remplacer(par data: Data) -> Bool {

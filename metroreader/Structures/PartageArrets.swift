@@ -239,7 +239,7 @@ actor PartageArrets {
     /// de l'app. Rien n'en dit plus que l'app elle-même : les empreintes sont
     /// celles des fichiers livrés.
     private func recevoirLesDonnees() async throws {
-        guard !recent(Self.recuDonneesKey) else { return }
+        guard DonneesServeur.patch == nil || !recent(Self.recuDonneesKey) else { return }
         let (data, _) = try await poster("donnees", ["connues": DonneesServeur.empreintes()])
         guard DonneesServeur.actif else { return }
         guard DonneesServeur.ranger(data) else { throw Echec.indisponible }
