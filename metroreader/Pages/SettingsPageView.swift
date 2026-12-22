@@ -87,7 +87,7 @@ struct SettingsPageView: View {
             #if os(iOS)
             Section {
                 NavigationLink {
-                    SignalerProblemeView()
+                    SignalerProblemeView(historyManager: historyManager)
                 } label: {
                     Label("Signaler un problème", systemImage: "exclamationmark.bubble")
                 }

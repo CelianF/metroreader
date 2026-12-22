@@ -305,7 +305,7 @@ actor PartageArrets {
     struct Probleme: Encodable {
         let sorte, texte, contact: String
         let environnement: [String: String]
-        let fichier: PieceJointe?
+        let fichiers: [PieceJointe]
     }
 
     /// Partage éteint compris : c'est l'utilisateur qui l'envoie, ici et maintenant.

@@ -6,7 +6,6 @@
 #if os(iOS)
 import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 
 /// Les problèmes qu'on rencontre le plus. Le serveur connaît la même liste.
@@ -66,64 +65,32 @@ enum SorteDeProbleme: String, CaseIterable, Identifiable {
 }
 
 
-/// Le fichier joint, prêt à partir.
+/// Une capture ou un pass, prêt à partir.
 struct PieceJointe: Encodable {
     let type: String
     let contenu: Data
-    let nom: String
 
+    /// Pour toutes les pièces d'un signalement.
     static let tailleMax = 4 * 1024 * 1024
-    static let types: [UTType] = [.metropass, .json, .plainText, .pdf, .image]
+    /// Dix pièces par message sur Discord, dont la capture.
+    static let passMax = 9
 
-    enum CodingKeys: String, CodingKey { case type, contenu }
-
-    enum Echec: LocalizedError {
-        case illisible, tropGros, type
-
-        var errorDescription: String? {
-            switch self {
-            case .illisible: return "Ce fichier ne se lit pas."
-            case .tropGros:  return "Ce fichier dépasse 4 Mo."
-            case .type:      return "Ce type de fichier ne peut pas être joint."
-            }
-        }
-    }
-
-    private init(type: String, contenu: Data, nom: String) {
-        self.type = type
-        self.contenu = contenu
-        self.nom = nom
+    init?(pass: ScanRecord) {
+        guard let data = pass.exportDataAsJSON else { return nil }
+        type = "metropass"
+        contenu = data
     }
 
     /// Réencodée et réduite : la photo y perd aussi le lieu où elle a été prise.
-    init(image data: Data, nom: String) throws {
-        guard let image = UIImage(data: data) else { throw Echec.illisible }
+    init?(image data: Data) {
+        guard let image = UIImage(data: data) else { return nil }
         let echelle = min(1, 2400 / max(image.size.width, image.size.height))
         let taille = CGSize(width: image.size.width * echelle, height: image.size.height * echelle)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let jpeg = UIGraphicsImageRenderer(size: taille, format: format)
+        type = "jpg"
+        contenu = UIGraphicsImageRenderer(size: taille, format: format)
             .jpegData(withCompressionQuality: 0.8) { _ in image.draw(in: CGRect(origin: .zero, size: taille)) }
-        guard jpeg.count <= Self.tailleMax else { throw Echec.tropGros }
-        self.init(type: "jpg", contenu: jpeg, nom: nom)
-    }
-
-    init(fichier url: URL) throws {
-        let acces = url.startAccessingSecurityScopedResource()
-        defer { if acces { url.stopAccessingSecurityScopedResource() } }
-        let ext = url.pathExtension.lowercased()
-        // Avant de le charger : une vidéo de plusieurs gigas ne tient pas en mémoire.
-        let taille = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-        if UTType(filenameExtension: ext)?.conforms(to: .image) == true {
-            guard taille <= 50 * 1024 * 1024 else { throw Echec.tropGros }
-            guard let data = try? Data(contentsOf: url) else { throw Echec.illisible }
-            try self.init(image: data, nom: url.lastPathComponent)
-            return
-        }
-        guard ["metropass", "json", "txt", "pdf"].contains(ext) else { throw Echec.type }
-        guard taille <= Self.tailleMax else { throw Echec.tropGros }
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { throw Echec.illisible }
-        self.init(type: ext, contenu: data, nom: url.lastPathComponent)
     }
 }
 
@@ -164,21 +131,25 @@ struct Environnement {
 }
 
 
-/// Réglages › Signaler un problème : quelques champs, un fichier si on veut, et
-/// ça part sur le Discord de l'app.
+/// Réglages › Signaler un problème : quelques champs, une capture ou des pass
+/// si on veut, et ça part sur le Discord de l'app.
 struct SignalerProblemeView: View {
+    @ObservedObject var historyManager: HistoryManager
+
     @Environment(\.dismiss) private var dismiss
     @State private var sorte = SorteDeProbleme.arret
     @State private var texte = ""
     @State private var contact = ""
-    @State private var piece: PieceJointe?
+    @State private var capture: PieceJointe?
     @State private var photo: PhotosPickerItem?
-    @State private var choixDeFichier = false
+    @State private var passChoisis: Set<UInt64> = []
     @State private var choixDePhoto = false
+    @State private var choixDePass = false
     @State private var envoiEnCours = false
     @State private var envoye = false
     @State private var erreur: String?
     @State private var environnement: Environnement?
+    @ScaledMetric(relativeTo: .title2) private var coteIcone: CGFloat = 52
 
     private static let texteMax = 1500
 
@@ -189,71 +160,74 @@ struct SignalerProblemeView: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: $sorte) {
-                    ForEach(SorteDeProbleme.allCases) { sorte in
-                        Label(sorte.libelle, systemImage: sorte.icone).tag(sorte)
+                Menu {
+                    Picker("Problème", selection: $sorte) {
+                        ForEach(SorteDeProbleme.allCases) { sorte in
+                            Label(sorte.libelle, systemImage: sorte.icone).tag(sorte)
+                        }
                     }
                 } label: {
-                    Text("Problème")
+                    HStack(spacing: 14) {
+                        Image(systemName: sorte.icone)
+                            .font(.title2)
+                            .foregroundStyle(.white)
+                            .frame(width: coteIcone, height: coteIcone)
+                            .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 12))
+                        Text(sorte.libelle)
+                            .font(.title2.bold())
+                            .foregroundStyle(Color.primary)
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
-                .pickerStyle(.navigationLink)
+                .accessibilityLabel("Problème : \(sorte.libelle)")
+            }
 
+            Section {
+                HStack {
+                    Button { choixDePhoto = true } label: {
+                        Label(capture == nil ? "Joindre une capture" : "Capture jointe", systemImage: "photo")
+                    }
+                    Spacer()
+                    if capture != nil { retirer("Retirer la capture") { capture = nil } }
+                }
+
+                HStack {
+                    Button { choixDePass = true } label: {
+                        Label(libelleDesPass, systemImage: "creditcard")
+                    }
+                    Spacer()
+                    if !passChoisis.isEmpty { retirer("Retirer les pass") { passChoisis = [] } }
+                }
+            } footer: {
+                if !passChoisis.isEmpty {
+                    Label("Un pass joint contient son numéro, son nom, ses contrats et tous ses trajets de l'historique.",
+                          systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+            }
+            // Deux boutons sur une ligne : sans style, la ligne les presserait tous.
+            .buttonStyle(.borderless)
+
+            Section {
                 TextField(sorte.aide, text: $texte, axis: .vertical)
-                    .lineLimit(4...12)
+                    .lineLimit(5...12)
                     .onChange(of: texte) { _, neuf in
                         if neuf.count > Self.texteMax { texte = String(neuf.prefix(Self.texteMax)) }
                     }
             }
 
             Section {
-                if let piece {
-                    HStack {
-                        Label(piece.nom, systemImage: "paperclip")
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Text(piece.contenu.count.formatted(.byteCount(style: .file)))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Retirer le fichier", role: .destructive) { self.piece = nil }
-                } else {
-                    Button { choixDePhoto = true } label: {
-                        Label("Joindre une capture", systemImage: "photo")
-                    }
-                    Button { choixDeFichier = true } label: {
-                        Label("Joindre un fichier", systemImage: "paperclip")
-                    }
-                }
-            } footer: {
-                if piece?.type == "metropass" {
-                    Label("Ce fichier contient le numéro de ta carte, tes contrats et tes derniers trajets.",
-                          systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                } else {
-                    Text("Facultatif, 4 Mo au plus.")
-                }
-            }
-
-            Section {
-                TextField("Ton pseudo Discord", text: $contact)
+                TextField("Ton pseudo Discord (facultatif)", text: $contact)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .onChange(of: contact) { _, neuf in
                         if neuf.count > 60 { contact = String(neuf.prefix(60)) }
                     }
-            } footer: {
-                Text("Facultatif, pour qu'on puisse te répondre.")
-            }
-
-            Section {
-                DisclosureGroup("Infos jointes") {
-                    ForEach(environnement?.lignes ?? [], id: \.nom) { ligne in
-                        LabeledContent(ligne.nom, value: ligne.valeur)
-                    }
-                }
-            } footer: {
-                Text("Le tout arrive sur le Discord des développeurs. Le serveur le relaie sans rien en garder.")
             }
 
             Section {
@@ -265,6 +239,11 @@ struct SignalerProblemeView: View {
                     }
                 }
                 .disabled(!pret)
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Arrive sur le Discord des développeurs. Le serveur n'en garde rien. Infos jointes :")
+                    Text((environnement?.lignes ?? []).map { "\($0.nom) : \($0.valeur)" }.joined(separator: "\n"))
+                }
             }
         }
         .navigationTitle("Signaler un problème")
@@ -276,15 +255,15 @@ struct SignalerProblemeView: View {
             guard let choisie else { return }
             photo = nil
             Task {
-                do {
-                    guard let data = try await choisie.loadTransferable(type: Data.self) else { throw PieceJointe.Echec.illisible }
-                    piece = try PieceJointe(image: data, nom: "Capture")
-                } catch { erreur = (error as? PieceJointe.Echec ?? .illisible).errorDescription }
+                if let data = try? await choisie.loadTransferable(type: Data.self), let piece = PieceJointe(image: data) {
+                    capture = piece
+                } else {
+                    erreur = "Cette image ne se lit pas."
+                }
             }
         }
-        .fileImporter(isPresented: $choixDeFichier, allowedContentTypes: PieceJointe.types) { resultat in
-            guard case .success(let url) = resultat else { return }
-            do { piece = try PieceJointe(fichier: url) } catch { erreur = error.localizedDescription }
+        .sheet(isPresented: $choixDePass) {
+            ChoixDesPass(historyManager: historyManager, choisis: $passChoisis)
         }
         .alert("Envoi impossible", isPresented: Binding(get: { erreur != nil }, set: { if !$0 { erreur = nil } })) {
             Button("OK", role: .cancel) {}
@@ -298,14 +277,35 @@ struct SignalerProblemeView: View {
         }
     }
 
+    private var libelleDesPass: String {
+        switch passChoisis.count {
+        case 0:  return "Joindre un pass"
+        case 1:  return "1 pass joint"
+        default: return "\(passChoisis.count) pass joints"
+        }
+    }
+
+    private func retirer(_ titre: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        }
+        .accessibilityLabel(titre)
+    }
+
     private func envoyer() async {
         guard pret, let environnement else { return }
+        let pieces = historyManager.history.filter { passChoisis.contains($0.cardID) }.compactMap(PieceJointe.init(pass:))
+            + [capture].compactMap { $0 }
+        guard pieces.reduce(0, { $0 + $1.contenu.count }) <= PieceJointe.tailleMax else {
+            erreur = "La capture et les pass dépassent 4 Mo. Retires-en."
+            return
+        }
         envoiEnCours = true
         defer { envoiEnCours = false }
         let probleme = PartageArrets.Probleme(
             sorte: sorte.rawValue, texte: texte, contact: contact,
             environnement: Dictionary(environnement.lignes.map { ($0.nom, $0.valeur) }, uniquingKeysWith: { a, _ in a }),
-            fichier: piece)
+            fichiers: pieces)
         do {
             try await PartageArrets.shared.signaler(probleme)
             envoye = true
@@ -315,6 +315,62 @@ struct SignalerProblemeView: View {
             erreur = "Tes envois ont été bloqués par la modération."
         } catch {
             erreur = "Le serveur n'a pas répondu. Ton texte est toujours là, réessaie dans un moment."
+        }
+    }
+}
+
+
+/// L'historique, pour y cocher les pass à joindre.
+private struct ChoixDesPass: View {
+    @ObservedObject var historyManager: HistoryManager
+    @Binding var choisis: Set<UInt64>
+    @Environment(\.dismiss) private var dismiss
+
+    private var fiches: [ScanRecord] {
+        (historyManager.pinnedRecords + historyManager.unpinnedRecords).filter { $0.cardID != CarteDeDemo.cardID }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(fiches) { fiche in
+                let choisie = choisis.contains(fiche.cardID)
+                Button {
+                    if choisie { choisis.remove(fiche.cardID) } else { choisis.insert(fiche.cardID) }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: choisie ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(choisie ? Color.accentColor : .secondary)
+                        NavigoImage(imageName: fiche.image)
+                            .frame(height: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fiche.displayTitle)
+                                .font(.headline)
+                            Text(fiche.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .tint(.primary)
+                .disabled(!choisie && choisis.count >= PieceJointe.passMax)
+                .accessibilityAddTraits(choisie ? .isSelected : [])
+            }
+            .overlay {
+                if fiches.isEmpty {
+                    ContentUnavailableView("Aucun pass", systemImage: "clock.arrow.circlepath",
+                                           description: Text("Seuls les pass de l'historique peuvent être joints. Active-le dans les Réglages, puis scanne ta carte."))
+                }
+            }
+            .navigationTitle("Joindre un pass")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("OK") { dismiss() }
+                }
+            }
         }
     }
 }
