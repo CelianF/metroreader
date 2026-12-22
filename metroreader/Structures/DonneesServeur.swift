@@ -10,10 +10,28 @@ import Foundation
 /// Les tables que le serveur change sans mise à jour de l'app : un prix, un
 /// forfait, une correction, ou n'importe quel fichier de Data.
 ///
-/// Reçue, une table remplace en bloc celle du bundle, qui reste le secours :
-/// partage refusé, rien ne se télécharge. Les tables ne se lisent qu'une fois,
+/// Ce sont les « patchs officiels ». Le partage des arrêts les reçoit d'office ;
+/// sans lui, un réglage à part les accepte seuls, et n'envoie rien. Refusés,
+/// rien ne se télécharge.
+///
+/// Reçue, une table remplace en bloc celle du bundle, qui reste le secours. Les tables ne se lisent qu'une fois,
 /// une version reçue sert donc au lancement suivant.
 enum DonneesServeur {
+    static let settingKey = "patchsOfficiels"
+
+    /// Tant qu'on n'y a pas touché, le réglage suit la réponse au partage : un
+    /// « non, rien du tout » vaut aussi pour les patchs.
+    static var actif: Bool {
+        UserDefaults.standard.object(forKey: settingKey) as? Bool ?? PartageArrets.actif
+    }
+
+    /// Les tables reçues, qui remplacent celles de l'app.
+    static var recues: [String] {
+        guard actif else { return [] }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: dossier.path)) ?? [])
+            .filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }.sorted()
+    }
+
     private struct Reponse: Decodable {
         let version: Int
         /// Toutes les tables que le serveur tient, y compris celles qu'on a déjà.
@@ -27,9 +45,9 @@ enum DonneesServeur {
 
     private static func url(_ nom: String) -> URL { dossier.appendingPathComponent("\(nom).json") }
 
-    /// La table reçue, si le partage est allumé.
+    /// La table reçue, si les patchs sont acceptés.
     static func lire(_ nom: String) -> Data? {
-        PartageArrets.actif ? try? Data(contentsOf: url(nom)) : nil
+        actif ? try? Data(contentsOf: url(nom)) : nil
     }
 
     /// Les tables de l'app, seules que le serveur puisse remplacer : un nom

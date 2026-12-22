@@ -60,6 +60,31 @@ struct AvisCommunaute: View {
 }
 
 
+/// Les tables que le serveur corrige, reçues avec ou sans le partage.
+struct PatchsOfficielsSection: View {
+    // Lus pour que l'interrupteur suive le partage tant qu'on n'y a pas touché.
+    @AppStorage(DonneesServeur.settingKey) private var choix: Bool?
+    @AppStorage(PartageArrets.settingKey) private var partage = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { choix ?? partage }, set: { choix = $0; appliquer() })) {
+                Label("Patchs officiels", systemImage: "checkmark.arrow.trianglehead.counterclockwise")
+            }
+        } footer: {
+            Text("Reçoit les corrections, prix et forfaits publiés par les développeurs, sans attendre une mise à jour de l'app. Rien de toi ne part. Un patch s'applique au lancement suivant.")
+        }
+    }
+
+    private func appliquer() {
+        Task {
+            await PartageArrets.shared.oublierLesPatchsRefuses()
+            await PartageArrets.shared.synchroniser()
+        }
+    }
+}
+
+
 /// La section des Réglages.
 struct PartageArretsSection: View {
     @AppStorage(PartageArrets.settingKey) private var actif = false
@@ -104,8 +129,6 @@ struct PartageArretsSection: View {
             C'est anonyme, et la base est chiffrée. Le serveur ne garde aucun lien lisible entre tes arrêts. En cas de spam, une clé gardée hors du serveur permet de retirer tous les envois d'un même appareil.
 
             La liste ne se consulte pas sur le web : seule l'app la reçoit, chez ceux qui partagent aussi. Noms sous licence ODbL.
-
-            Prix, forfaits et corrections se mettent aussi à jour par ce serveur, sans attendre une nouvelle version de l'app.
             """)
         }
         .confirmationDialog("Retirer tes arrêts du serveur ?", isPresented: $confirmation, titleVisibility: .visible) {

@@ -400,6 +400,10 @@ struct ContentView: View {
 
     private func handleIncomingFile(url: URL) {
         guard url.pathExtension.lowercased() == "metropass" else { return }
+        #if os(iOS)
+        // Comme les boutons d'import. Le Mac n'a pas d'autre entrée.
+        guard UserDefaults.standard.bool(forKey: ModeDebug.deverrouille) else { return }
+        #endif
         DispatchQueue.main.async {
             self.selectedTab = 0
             self.nfcReader.importFile(at: url, historyManager: historyManager)

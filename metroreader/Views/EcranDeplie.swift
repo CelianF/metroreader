@@ -192,6 +192,7 @@ final class ActionsDuDuo: ObservableObject {
 /// La barre du Duo, sous la caméra : deux bulles, l'une pour lire une carte —
 /// importer, relancer le scan, les Réglages —, l'autre pour la carte affichée.
 struct BarreDuDuo: View {
+    @AppStorage(ModeDebug.deverrouille) private var modeDebug = false
     @ObservedObject var actions = ActionsDuDuo.shared
     /// Plié, la barre d'onglets du système fait déjà scanner et les Réglages :
     /// la bulle de lecture y ferait double emploi.
@@ -206,7 +207,9 @@ struct BarreDuDuo: View {
         VStack(spacing: 12) {
             if avecLecture {
                 bulle {
-                    bouton("Importer", "square.and.arrow.down") { actions.importer = true }
+                    if modeDebug {
+                        bouton("Importer", "square.and.arrow.down") { actions.importer = true }
+                    }
                     // Une carte affichée en plein écran : un seul bouton referme
                     // la carte et rend la cible et l'historique, d'où l'on
                     // scanne de nouveau.

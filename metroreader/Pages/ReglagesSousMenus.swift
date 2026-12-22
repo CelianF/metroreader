@@ -86,6 +86,8 @@ struct ArretsEtLignesSettingsView: View {
                 Text("Sert à proposer les arrêts proches d'un arrêt inconnu. Ta position n'est jamais enregistrée ni transmise.")
             }
 
+            PatchsOfficielsSection()
+
             PartageArretsSection()
             #endif
 

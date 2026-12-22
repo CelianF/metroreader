@@ -17,6 +17,8 @@ struct EmptyScanView: View {
     let onScan: () -> Void
     @ObservedObject private var visite = Visite.shared
     let onImport: () -> Void
+    /// Sur iPhone, l'import ne s'offre qu'en mode debug.
+    @AppStorage(ModeDebug.deverrouille) private var modeDebug = false
 
     /// Écran figé quand l'iPhone demande de réduire les animations
     /// (Accessibilité › Mouvement) : la cible se tient d'emblée à sa place
@@ -598,7 +600,7 @@ struct EmptyScanView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .background(mesureBouton)
             // La présentation ne demande qu'une chose : scanner.
-            if !premiereCarte { importButton }
+            if modeDebug, !premiereCarte { importButton }
             #else
             // Pas de NFC sur macOS : l'import reste la seule entrée
             styled(importButton)

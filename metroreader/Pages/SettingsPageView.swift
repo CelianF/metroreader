@@ -84,6 +84,16 @@ struct SettingsPageView: View {
                 }
             }
 
+            #if os(iOS)
+            Section {
+                NavigationLink {
+                    SignalerProblemeView()
+                } label: {
+                    Label("Signaler un problème", systemImage: "exclamationmark.bubble")
+                }
+            }
+            #endif
+
             Section(header: Text("Fait avec ❤️ par")) {
                 CreditRow(nom: "DocSystem",
                           role: "Recherche, rétro-ingénierie et développement",

@@ -18,6 +18,7 @@ struct ScanPageView: View {
     /// de la vue oubliait le premier scan — il en relançait un, qui vidait la
     /// carte, et ainsi de suite.
     private static var hasAutoLaunched = false
+    @AppStorage(ModeDebug.deverrouille) private var modeDebug = false
     #endif
     @State private var isImporting = false
     #if os(iOS)
@@ -53,8 +54,10 @@ struct ScanPageView: View {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     // Sans carte, l'écran vide porte déjà son propre bouton d'import
                     if hasCard {
-                        Button(action: { isImporting = true }) {
-                            Image(systemName: "square.and.arrow.down")
+                        if modeDebug {
+                            Button(action: { isImporting = true }) {
+                                Image(systemName: "square.and.arrow.down")
+                            }
                         }
 
                         Button(action: {

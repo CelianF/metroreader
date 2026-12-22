@@ -168,7 +168,7 @@ struct HistoryPageView: View {
                     ContentUnavailableView {
                         Label("Aucun scan", systemImage: "clock.arrow.circlepath")
                     } description: {
-                        Text("Les cartes que tu scannes ou importes s'enregistreront ici.")
+                        Text("Les cartes que tu scannes s'enregistreront ici.")
                     }
                 } else {
                     ContentUnavailableView {

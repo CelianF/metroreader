@@ -166,7 +166,7 @@ actor PartageArrets {
         // Chacun de son côté : un envoi refusé n'empêche pas de recevoir. Un
         // retrait demandé, lui, se fait même partage éteint.
         await tenter("réception") { if Self.actif { try await recevoir() } }
-        await tenter("données") { if Self.actif { try await recevoirLesDonnees() } }
+        await tenter("données") { if DonneesServeur.actif { try await recevoirLesDonnees() } }
         await tenter("envoi") { if Self.actif { try await envoyer() } }
         await tenter("retrait") { try await retirer() }
     }
@@ -180,11 +180,19 @@ actor PartageArrets {
     func eteindre() async {
         attente?.cancel()
         ArretsCommunaute.shared.effacer()
-        DonneesServeur.effacer()
-        for cle in [Self.etagKey, Self.recuKey, Self.recuDonneesKey] {
+        for cle in [Self.etagKey, Self.recuKey] {
             UserDefaults.standard.removeObject(forKey: cle)
         }
+        oublierLesPatchsRefuses()
         await prevenirLesVues()
+    }
+
+    /// Après un changement de réglage. Les patchs peuvent rester acceptés, le
+    /// partage éteint.
+    func oublierLesPatchsRefuses() {
+        guard !DonneesServeur.actif else { return }
+        DonneesServeur.effacer()
+        UserDefaults.standard.removeObject(forKey: Self.recuDonneesKey)
     }
 
     /// Retire du serveur tout ce que cet iPhone y a mis. Vrai si c'est fait.
@@ -232,7 +240,7 @@ actor PartageArrets {
     private func recevoirLesDonnees() async throws {
         guard !recent(Self.recuDonneesKey) else { return }
         let (data, _) = try await poster("donnees", ["connues": DonneesServeur.empreintes()])
-        guard Self.actif else { return }
+        guard DonneesServeur.actif else { return }
         guard DonneesServeur.ranger(data) else { throw Echec.indisponible }
         UserDefaults.standard.set(Date(), forKey: Self.recuDonneesKey)
     }
@@ -292,6 +300,20 @@ actor PartageArrets {
         }
     }
 
+    #if os(iOS)
+    /// Un problème décrit par l'utilisateur, tel que le serveur le relaie.
+    struct Probleme: Encodable {
+        let sorte, texte, contact: String
+        let environnement: [String: String]
+        let fichier: PieceJointe?
+    }
+
+    /// Partage éteint compris : c'est l'utilisateur qui l'envoie, ici et maintenant.
+    func signaler(_ probleme: Probleme) async throws {
+        try await poster("problemes", probleme, delai: 100)
+    }
+    #endif
+
     private struct Signalement: Encodable { let arret: Envoi; let nom: String }
     private struct Lecture: Encodable { let etag: String? }
 
@@ -316,8 +338,10 @@ actor PartageArrets {
         }
     }
 
-    private func requete(_ route: String, corps: Data? = nil, entetes: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
+    private func requete(_ route: String, corps: Data? = nil, entetes: [String: String] = [:],
+                         delai: TimeInterval = 20) async throws -> (Data, HTTPURLResponse) {
         var r = URLRequest(url: Self.serveur.appendingPathComponent(route))
+        r.timeoutInterval = delai
         if let corps {
             r.httpMethod = "POST"
             r.httpBody = corps
@@ -362,7 +386,7 @@ actor PartageArrets {
     }
 
     @discardableResult
-    private func poster<T: Encodable>(_ route: String, _ contenu: T,
+    private func poster<T: Encodable>(_ route: String, _ contenu: T, delai: TimeInterval = 20,
                                       encore: Bool = true) async throws -> (Data, HTTPURLResponse) {
         do {
             let cle = try await cleAttestee()
@@ -371,7 +395,7 @@ actor PartageArrets {
             let signature = try await DCAppAttestService.shared
                 .generateAssertion(cle, clientDataHash: Data(SHA256.hash(data: corps)))
             return try await requete(route, corps: corps,
-                                     entetes: ["X-Cle": cle, "X-Signature": signature.base64EncodedString()])
+                                     entetes: ["X-Cle": cle, "X-Signature": signature.base64EncodedString()], delai: delai)
         } catch {
             // Une clé perdue — app restaurée sur un autre iPhone, appareil oublié
             // du serveur après un an — se refait, une fois.
@@ -381,7 +405,7 @@ actor PartageArrets {
             }
             guard perdue, encore else { throw error }
             UserDefaults.standard.removeObject(forKey: Self.cleKey)
-            return try await poster(route, contenu, encore: false)
+            return try await poster(route, contenu, delai: delai, encore: false)
         }
     }
 
