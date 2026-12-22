@@ -481,6 +481,10 @@ struct ScanView: View {
                     }
                 }
             }
+
+            if depuisHistorique, canPersonalize, cardID != CarteDeDemo.cardID, !tagContracts.isEmpty {
+                RappelExpiration(cardID: cardID, contracts: tagContracts)
+            }
             }
 
             if partie.montreLesValidations {

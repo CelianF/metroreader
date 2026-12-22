@@ -6,33 +6,55 @@
 import Foundation
 
 
-/// La grille d'Île-de-France Mobilités au 1er janvier 2026, plein tarif.
+/// Un forfait de la grille : son code, sa période, et son prix quand on le sait.
+private struct ForfaitDeLaGrille: Decodable {
+    let code: String
+    let periode: PeriodeForfait
+    let prix: Double?
+}
+
+private struct FichierPrix: Decodable {
+    let annee: Int
+    let libertePlusRail: Double
+    let libertePlusSurface: Double
+    let forfaits: [ForfaitDeLaGrille]
+}
+
+/// La grille d'Île-de-France Mobilités, plein tarif : `Prix.json`, que le
+/// serveur peut remplacer.
 ///
 /// Le site d'IDFM refuse qu'on le lise automatiquement : ces montants viennent
 /// de sa grille tarifaire telle que la presse l'a relayée, et se revérifient à
 /// chaque hausse de janvier.
 enum TarifsIDFM {
-    static let annee = 2026
+    private static let fichier = DonneesLivrees.charger("Prix", comme: FichierPrix.self)
+        ?? FichierPrix(annee: 0, libertePlusRail: 0, libertePlusSurface: 0, forfaits: [])
+
+    /// Dans l'ordre du fichier, qui est celui où leurs prix se présentent.
+    fileprivate static let forfaits: [(code: Int, periode: PeriodeForfait, prix: Double?)] =
+        fichier.forfaits.compactMap { f in TariffCatalog.parseCode(f.code).map { ($0, f.periode, f.prix) } }
+
+    private static func prix(_ code: Int) -> Double { forfaits.first { $0.code == code }?.prix ?? 0 }
+
+    static var annee: Int { fichier.annee }
     /// Un trajet Liberté+ en métro, train ou RER.
-    static let libertePlusRail = 2.04
+    static var libertePlusRail: Double { fichier.libertePlusRail }
     /// Un trajet Liberté+ en bus ou en tram.
-    static let libertePlusSurface = 1.64
-    static let navigoMois = 90.80
-    static let navigoSemaine = 32.40
-    static let navigoAnnuel = 998.80
-    /// Imagine R, scolaire comme étudiant, à l'année.
-    static let imagineR = 401.30
+    static var libertePlusSurface: Double { fichier.libertePlusSurface }
+    static let navigoMois = prix(0x0000)
+    static let navigoAnnuel = prix(0x0002)
     static var navigoAnnuelParMois: Double { navigoAnnuel / 12 }
 }
 
 /// Le réglage qui montre le prix sous chaque trajet de l'historique.
 enum PrixSettings {
+    /// Un réglage du mode debug : sans lui, les prix ne se montrent pas.
     static let afficher = "prixDesTrajets"
 }
 
 
 /// La période sur laquelle un forfait s'amortit.
-enum PeriodeForfait {
+enum PeriodeForfait: String, Decodable {
     case jour, semaine, mois, annee
 
     /// Le libellé d'un montant sur cette période.
@@ -77,37 +99,22 @@ enum PrixDesForfaits {
         getKey(contrat, "CounterContractCount") == nil && !estLibertePlus(contrat)
     }
 
-    /// Les forfaits de la grille, à défaut de prix sur la carte ou saisi. Les
-    /// forfaits à 75 % de la Solidarité Transport coûtent le quart du plein
-    /// tarif ; la gratuité, rien.
-    private static let grille: [Int: (Double, PeriodeForfait)] = [
-        0x0000: (TarifsIDFM.navigoMois, .mois),
-        0x0001: (TarifsIDFM.navigoSemaine, .semaine),
-        0x0002: (TarifsIDFM.navigoAnnuel, .annee),
-        0x0004: (TarifsIDFM.imagineR, .annee),
-        0x0005: (TarifsIDFM.imagineR, .annee),
-        0x4000: (TarifsIDFM.navigoMois / 4, .mois),
-        0x4001: (TarifsIDFM.navigoSemaine / 4, .semaine),
-        0x8003: (0, .mois),
-    ]
+    /// Les forfaits dont la grille donne le prix, à défaut de prix sur la carte
+    /// ou saisi. Les forfaits à 75 % de la Solidarité Transport coûtent le quart
+    /// du plein tarif ; la gratuité, rien.
+    private static let grille: [Int: (Double, PeriodeForfait)] = Dictionary(
+        TarifsIDFM.forfaits.compactMap { f in f.prix.map { (f.code, ($0, f.periode)) } },
+        uniquingKeysWith: { a, _ in a })
 
-    /// Les forfaits du catalogue dont on peut saisir le prix, dans l'ordre où
-    /// les Réglages les présentent. Le Navigo JOP n'est plus vendu, le Pass
-    /// Interne ne s'achète pas.
-    static let duCatalogue: [Int] = [
-        0x0000, 0x0001, 0x0002, 0x0003, 0x0004, 0x0005, 0x000D, 0x000F,
-        0x0015, 0x4015, 0x4000, 0x4001, 0x8003, 0x8010,
-    ]
+    /// Les forfaits dont on peut saisir le prix. Le Navigo JOP n'est plus vendu,
+    /// le Pass Interne ne s'achète pas : ils n'y sont pas.
+    static let duCatalogue: [Int] = TarifsIDFM.forfaits.map(\.code)
 
-    /// La période d'un forfait d'après son seul code : celle de la grille, le
-    /// jour pour les titres d'un jour, le mois à défaut.
-    static func periode(tarif: Int) -> PeriodeForfait {
-        if let connu = grille[tarif] { return connu.1 }
-        switch tarif {
-        case 0x0003, 0x000D, 0x000F, 0x0015, 0x4015: return .jour
-        default: return .mois
-        }
-    }
+    private static let periodes = Dictionary(TarifsIDFM.forfaits.map { ($0.code, $0.periode) },
+                                             uniquingKeysWith: { a, _ in a })
+
+    /// La période d'un forfait d'après son seul code, le mois à défaut.
+    static func periode(tarif: Int) -> PeriodeForfait { periodes[tarif] ?? .mois }
 
     /// Le prix d'un forfait d'après son seul code : saisi, sinon de la grille.
     static func prix(tarif: Int, saisis: [Int: Double]) -> PrixForfait? {

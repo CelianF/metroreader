@@ -72,7 +72,7 @@ struct PartageArretsSection: View {
     var body: some View {
         Section {
             Toggle(isOn: $actif) {
-                Label("Partager les arrêts", systemImage: "person.2")
+                Label("Partage communautaire", systemImage: "person.2")
             }
             .onChange(of: actif) { _, allume in
                 // Le choix est fait : l'écran de mise à jour n'a plus à le demander.
@@ -97,12 +97,6 @@ struct PartageArretsSection: View {
                 }
                 .disabled(retraitEnCours)
             }
-
-            Link(destination: URL(string: "https://github.com/CelianF/metroreaderserver")!) {
-                Label("Code du serveur", systemImage: "chevron.left.forwardslash.chevron.right")
-            }
-        } header: {
-            Text("Communauté")
         } footer: {
             Text("""
             Envoie les arrêts que tu nommes et reçoit ceux des autres. Partent le nom, la ligne, le code et l'exploitant de l'arrêt, comment tu l'as choisi, et si le GPS le confirmait. Jamais ta carte, tes horaires ni ta position.
@@ -110,6 +104,8 @@ struct PartageArretsSection: View {
             C'est anonyme, et la base est chiffrée. Le serveur ne garde aucun lien lisible entre tes arrêts. En cas de spam, une clé gardée hors du serveur permet de retirer tous les envois d'un même appareil.
 
             La liste ne se consulte pas sur le web : seule l'app la reçoit, chez ceux qui partagent aussi. Noms sous licence ODbL.
+
+            Prix, forfaits et corrections se mettent aussi à jour par ce serveur, sans attendre une nouvelle version de l'app.
             """)
         }
         .confirmationDialog("Retirer tes arrêts du serveur ?", isPresented: $confirmation, titleVisibility: .visible) {

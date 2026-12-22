@@ -134,7 +134,7 @@ struct IdentifyStopSheet: View {
                 } header: {
                     Text("Ce que la carte annonce")
                 } footer: {
-                    Text("Cet arrêt n'est pas dans le jeu de données. En l'identifiant, tu l'ajoutes au journal, consultable depuis Réglages › Données.")
+                    Text("Cet arrêt n'est pas dans le jeu de données. En l'identifiant, tu l'ajoutes au journal, consultable depuis Réglages › Données arrêts & lignes.")
                 }
 
                 if let releve {

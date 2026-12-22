@@ -15,15 +15,11 @@ import UserNotifications
 /// Intercode est inclusive : le titre vaut toute cette journée, d'où le « ce
 /// soir » du message le dernier jour.
 ///
-/// Elle ne dépend pas de l'historique : on programme depuis la carte qu'on
-/// vient de lire, qu'on l'enregistre ou non.
+/// Elle se demande carte par carte, dans la fiche de l'historique, chacune avec
+/// son délai.
 enum ExpirationForfait {
 
-    static let settingKey = "notifExpirationForfait"
-
-    /// Combien de jours avant le dernier jour la notification sonne. Zéro : le
-    /// dernier jour même.
-    static let delaiKey = "notifExpirationDelaiJours"
+    /// Le délai est en jours avant le dernier jour. Zéro : le dernier jour même.
     static let delaiMax = 12
 
     /// Au-delà, la date de fin n'est pas une vraie échéance : un Navigo Annuel
@@ -35,28 +31,50 @@ enum ExpirationForfait {
 
     private static let prefixe = "forfait-expiration-"
 
-    static var active: Bool { UserDefaults.standard.bool(forKey: settingKey) }
+    /// Les cartes suivies, et leur délai. Toutes ne le sont que sur demande.
+    private static let suiviesKey = "notifExpirationCartes"
 
-    /// Les cartes qu'on a écartées, leurs numéros séparés par des virgules.
-    /// Toute carte est suivie d'office, y compris celle qu'on lira demain pour la
-    /// première fois : seules les exceptions s'enregistrent.
-    static let cartesExcluesKey = "notifExpirationCartesExclues"
-
-    static func cartesExclues(_ brut: String) -> Set<UInt64> {
-        Set(brut.split(separator: ",").compactMap { UInt64($0) })
+    static var suivies: [UInt64: Int] {
+        let brut = UserDefaults.standard.dictionary(forKey: suiviesKey) as? [String: Int] ?? [:]
+        return Dictionary(uniqueKeysWithValues: brut.compactMap { cle, jours in
+            UInt64(cle).map { ($0, min(max(jours, 0), delaiMax)) }
+        })
     }
 
-    static func encoder(_ cartes: Set<UInt64>) -> String {
-        cartes.sorted().map(String.init).joined(separator: ",")
+    private static func retenir(_ cartes: [UInt64: Int]) {
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: cartes.map { (String($0.key), $0.value) }),
+                                  forKey: suiviesKey)
     }
 
-    static func estSuivie(cardID: UInt64) -> Bool {
-        let brut = UserDefaults.standard.string(forKey: cartesExcluesKey) ?? ""
-        return !cartesExclues(brut).contains(cardID)
+    static func suivre(cardID: UInt64, delaiJours: Int, contrats: [[String: Any]]) {
+        var cartes = suivies
+        cartes[cardID] = delaiJours
+        retenir(cartes)
+        planifier(cardID: cardID, contrats: contrats)
     }
 
-    static var delaiJours: Int {
-        min(max(UserDefaults.standard.integer(forKey: delaiKey), 0), delaiMax)
+    /// Plus rien ne doit sonner pour cette carte : éteinte, ou effacée.
+    static func oublier(cardID: UInt64) {
+        var cartes = suivies
+        cartes[cardID] = nil
+        retenir(cartes)
+        annuler(cardID: cardID)
+    }
+
+    /// Le réglage était unique, avec des cartes écartées : celles de l'historique
+    /// qu'on suivait le restent, avec le même délai.
+    static func reprendreLAncienReglage(_ historique: [ScanRecord]) {
+        let defaults = UserDefaults.standard
+        let anciennes = ["notifExpirationForfait", "notifExpirationDelaiJours", "notifExpirationCartesExclues"]
+        guard defaults.object(forKey: anciennes[0]) != nil else { return }
+        if defaults.bool(forKey: anciennes[0]) {
+            let delai = defaults.integer(forKey: anciennes[1])
+            let exclues = Set((defaults.string(forKey: anciennes[2]) ?? "").split(separator: ",").map(String.init))
+            for carte in historique where !exclues.contains(String(carte.cardID)) {
+                suivre(cardID: carte.cardID, delaiJours: delai, contrats: carte.contracts)
+            }
+        }
+        anciennes.forEach(defaults.removeObject)
     }
 
     /// Le libellé d'un délai, pour le réglage comme pour le message.
@@ -90,7 +108,7 @@ enum ExpirationForfait {
     /// Un titre déjà éteint n'a plus rien à annoncer, et un forfait que
     /// remplace sans interruption un autre — le Mois du mois prochain, acheté
     /// d'avance — ne s'arrête pas vraiment.
-    static func echeances(contrats: [[String: Any]], delaiJours: Int = ExpirationForfait.delaiJours,
+    static func echeances(contrats: [[String: Any]], delaiJours: Int,
                           maintenant: Date = Date()) -> [Echeance] {
         let candidats: [(contrat: [String: Any], debut: Date?, fin: Date)] = contrats.compactMap { contrat in
             guard !isContractDisabled(contrat),
@@ -144,10 +162,10 @@ enum ExpirationForfait {
     /// Reprogramme les notifications de cette carte : celles d'une lecture
     /// précédente sautent, la carte a pu être rechargée depuis.
     static func planifier(cardID: UInt64, contrats: [[String: Any]]) {
-        guard active, estSuivie(cardID: cardID) else { return }
+        guard let delai = suivies[cardID] else { return }
         let centre = UNUserNotificationCenter.current()
         let identifiants = "\(prefixe)\(cardID)-"
-        let echeances = echeances(contrats: contrats)
+        let echeances = echeances(contrats: contrats, delaiJours: delai)
 
         centre.getPendingNotificationRequests { enAttente in
             let anciennes = enAttente.map(\.identifier).filter { $0.hasPrefix(identifiants) }
@@ -179,29 +197,12 @@ enum ExpirationForfait {
         }
     }
 
-    /// À l'activation : les cartes de l'historique, qu'on n'a pas relues depuis.
-    static func planifierHistorique(_ historique: [ScanRecord]) {
-        for carte in historique {
-            planifier(cardID: carte.cardID, contrats: carte.contracts)
-        }
-    }
-
-    /// Une carte écartée : plus rien ne doit sonner pour elle.
-    static func annuler(cardID: UInt64) {
+    private static func annuler(cardID: UInt64) {
         let centre = UNUserNotificationCenter.current()
         let identifiants = "\(prefixe)\(cardID)-"
         centre.getPendingNotificationRequests { enAttente in
             centre.removePendingNotificationRequests(
                 withIdentifiers: enAttente.map(\.identifier).filter { $0.hasPrefix(identifiants) })
-        }
-    }
-
-    /// À l'extinction : plus rien ne doit sonner.
-    static func annulerTout() {
-        let centre = UNUserNotificationCenter.current()
-        centre.getPendingNotificationRequests { enAttente in
-            centre.removePendingNotificationRequests(
-                withIdentifiers: enAttente.map(\.identifier).filter { $0.hasPrefix(prefixe) })
         }
     }
 

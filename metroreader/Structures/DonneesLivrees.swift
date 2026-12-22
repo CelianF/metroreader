@@ -11,7 +11,17 @@ enum DonneesLivrees {
 
     /// Lit une table livrée ; nil, et un mot dans la console, quand elle manque
     /// ou ne se décode pas. Ce chargement était recopié dans dix catalogues.
+    ///
+    /// Celle que le serveur a envoyée passe devant, si cette version de l'app
+    /// sait la lire.
     static func charger<T: Decodable>(_ nom: String, comme type: T.Type) -> T? {
+        if let data = DonneesServeur.lire(nom) {
+            do {
+                return try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                print("\(nom).json du serveur illisible, celle de l'app sert : \(error)")
+            }
+        }
         guard let url = Bundle.main.url(forResource: nom, withExtension: "json"),
               let data = try? Data(contentsOf: url) else {
             print("Table \(nom).json absente")

@@ -385,7 +385,9 @@ struct ContentView: View {
             NavigationStack {
                 SettingsPageView(historyManager: historyManager)
             }
-            .contentMargins(.top, margeDuHautPlie, for: .scrollContent)
+            // Partout, pas seulement sur le Duo : la page n'a ni titre ni en-tête
+            // de section pour décoller sa première ligne du haut.
+            .contentMargins(.top, 24, for: .scrollContent)
             #if os(iOS)
             .modifier(PaysageSurLeDuoPlie())
             #endif

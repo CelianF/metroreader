@@ -36,6 +36,7 @@ class HistoryManager: ObservableObject {
         history = lu.valeurs
         synchronisable = fileURL == Persistance.documents.appendingPathComponent("history.json")
             && ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1"
+        if synchronisable { ExpirationForfait.reprendreLAncienReglage(history) }
         reglerICloud()
         // Les deux interrupteurs vivent dans UserDefaults, et plus d'un écran
         // allume l'historique : on suit le réglage plutôt que les écrans.
@@ -193,6 +194,7 @@ class HistoryManager: ObservableObject {
         guard history.contains(where: { $0.cardID == cardID }) else { return }
         history.removeAll { $0.cardID == cardID }
         persistToDisk()
+        ExpirationForfait.oublier(cardID: cardID)
     }
 
     /// Les validations d'un nouveau scan, fondues dans celles qu'on avait. La
@@ -256,7 +258,10 @@ class HistoryManager: ObservableObject {
 
     /// Retire les fiches désignées, en une seule écriture.
     func supprimer(_ ids: Set<UUID>) {
-        icloud?.retirer(history.filter { ids.contains($0.id) }.map(\.cardID))
+        let cartes = history.filter { ids.contains($0.id) }.map(\.cardID)
+        icloud?.retirer(cartes)
+        // Le rappel se règle dans la fiche : elle partie, il ne s'éteindrait plus.
+        cartes.forEach(ExpirationForfait.oublier)
         history.removeAll { ids.contains($0.id) }
         persistToDisk()
     }
@@ -264,6 +269,7 @@ class HistoryManager: ObservableObject {
     /// Efface aussi les cartes d'iCloud, donc des autres appareils.
     func clearAll() {
         icloud?.retirer(history.map(\.cardID))
+        history.map(\.cardID).forEach(ExpirationForfait.oublier)
         history = []
         Persistance.effacer(fileURL)
         // Le fichier parti, plus rien à protéger.

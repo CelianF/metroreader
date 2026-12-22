@@ -35,8 +35,7 @@ actor PartageArrets {
     private static let cleKey = "partageArretsCle"
     private static let etagKey = "partageArretsEtag"
     private static let recuKey = "partageArretsRecu"
-    private static let etagCorrectionsKey = "partageCorrectionsEtag"
-    private static let recuCorrectionsKey = "partageCorrectionsRecu"
+    private static let recuDonneesKey = "partageDonneesRecu"
 
     static var actif: Bool { UserDefaults.standard.bool(forKey: settingKey) }
 
@@ -167,7 +166,7 @@ actor PartageArrets {
         // Chacun de son côté : un envoi refusé n'empêche pas de recevoir. Un
         // retrait demandé, lui, se fait même partage éteint.
         await tenter("réception") { if Self.actif { try await recevoir() } }
-        await tenter("corrections") { if Self.actif { try await recevoirLesCorrections() } }
+        await tenter("données") { if Self.actif { try await recevoirLesDonnees() } }
         await tenter("envoi") { if Self.actif { try await envoyer() } }
         await tenter("retrait") { try await retirer() }
     }
@@ -181,8 +180,8 @@ actor PartageArrets {
     func eteindre() async {
         attente?.cancel()
         ArretsCommunaute.shared.effacer()
-        CorrectionsServeur.effacer()
-        for cle in [Self.etagKey, Self.recuKey, Self.etagCorrectionsKey, Self.recuCorrectionsKey] {
+        DonneesServeur.effacer()
+        for cle in [Self.etagKey, Self.recuKey, Self.recuDonneesKey] {
             UserDefaults.standard.removeObject(forKey: cle)
         }
         await prevenirLesVues()
@@ -203,38 +202,39 @@ actor PartageArrets {
 
     // MARK: Échanges
 
+    /// Reçu il y a moins d'une heure.
+    private func recent(_ cle: String) -> Bool {
+        guard let recu = UserDefaults.standard.object(forKey: cle) as? Date else { return false }
+        return abs(recu.timeIntervalSinceNow) < 3600
+    }
+
     private func recevoir() async throws {
-        // Lisible sur le web, la liste montrerait les quartiers des premiers à
-        // partager : le serveur ne la donne qu'à l'app.
-        let neuve = try await telecharger("arrets", existe: ArretsCommunaute.shared.existe,
-                                          etag: Self.etagKey, recu: Self.recuKey,
-                                          garder: ArretsCommunaute.shared.remplacer)
-        if neuve { await prevenirLesVues() }
-    }
-
-    private func recevoirLesCorrections() async throws {
-        _ = try await telecharger("corrections", existe: CorrectionsServeur.existe,
-                                  etag: Self.etagCorrectionsKey, recu: Self.recuCorrectionsKey,
-                                  garder: CorrectionsServeur.remplacer)
-    }
-
-    /// Un fichier entier, au plus une fois par heure, par une demande signée comme
-    /// un envoi. Vrai quand une version neuve est rangée.
-    private func telecharger(_ route: String, existe: Bool, etag: String, recu: String,
-                             garder: (Data) -> Bool) async throws -> Bool {
         let reglages = UserDefaults.standard
-        if existe, let date = reglages.object(forKey: recu) as? Date, abs(date.timeIntervalSinceNow) < 3600 { return false }
-        let (data, http) = try await poster(route, Lecture(etag: existe ? reglages.string(forKey: etag) : nil))
+        let existe = ArretsCommunaute.shared.existe
+        if existe, recent(Self.recuKey) { return }
+        // Signée comme un envoi : le serveur ne donne la liste qu'à l'app. Lisible
+        // sur le web, elle montrerait les quartiers des premiers à partager.
+        let (data, http) = try await poster("arrets", Lecture(etag: existe ? reglages.string(forKey: Self.etagKey) : nil))
         // Le partage a pu s'éteindre pendant la requête.
-        guard Self.actif else { return false }
-        // 204 : rien n'a changé.
-        let neuve = http.statusCode != 204
-        if neuve {
-            guard garder(data) else { throw Echec.indisponible }
-            reglages.set(http.value(forHTTPHeaderField: "ETag"), forKey: etag)
+        guard Self.actif else { return }
+        // 204 : la liste n'a pas changé.
+        if http.statusCode != 204 {
+            guard ArretsCommunaute.shared.remplacer(par: data) else { throw Echec.indisponible }
+            reglages.set(http.value(forHTTPHeaderField: "ETag"), forKey: Self.etagKey)
+            await prevenirLesVues()
         }
-        reglages.set(Date(), forKey: recu)
-        return neuve
+        reglages.set(Date(), forKey: Self.recuKey)
+    }
+
+    /// Prix, forfaits, corrections : ce que le serveur a changé dans les tables
+    /// de l'app. Rien n'en dit plus que l'app elle-même : les empreintes sont
+    /// celles des fichiers livrés.
+    private func recevoirLesDonnees() async throws {
+        guard !recent(Self.recuDonneesKey) else { return }
+        let (data, _) = try await poster("donnees", ["connues": DonneesServeur.empreintes()])
+        guard Self.actif else { return }
+        guard DonneesServeur.ranger(data) else { throw Echec.indisponible }
+        UserDefaults.standard.set(Date(), forKey: Self.recuDonneesKey)
     }
 
     private func envoyer() async throws {

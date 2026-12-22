@@ -54,8 +54,7 @@ struct LineCorrection: Decodable {
 
 
 public class LineCorrections {
-    static let all: [LineCorrection] = CorrectionsServeur.fichier?.lignes
-        ?? DonneesLivrees.charger("LineCorrections", comme: [LineCorrection].self) ?? []
+    static let all: [LineCorrection] = DonneesLivrees.charger("LineCorrections", comme: [LineCorrection].self) ?? []
 
     private static let index: [CleReseau: LineCorrection] = {
         Dictionary(all.map { (cle($0.provider_id, $0.line_id, $0.mode), $0) },

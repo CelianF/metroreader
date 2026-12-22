@@ -17,7 +17,7 @@ import Foundation
 /// Ce que l'exploitant transmet directement comble ce trou. C'est de la donnée
 /// livrée, pas du journal : elle ne se montre pas dans l'app, et les saisies de
 /// l'utilisateur passent devant. Le serveur la tient à jour, voir
-/// `CorrectionsServeur`.
+/// `DonneesServeur`.
 ///
 /// La table sert aussi de coffre : elle garde une copie des arrêts de bus RATP
 /// qu'IDFM ne publie plus, pour qu'une régénération du référentiel ne les
@@ -52,8 +52,7 @@ private struct CleArretDeLigne: Hashable {
 
 
 public class StopCorrections {
-    static let all: [ShippedStop] = CorrectionsServeur.fichier?.arrets
-        ?? DonneesLivrees.charger("StopCorrections", comme: [ShippedStop].self) ?? []
+    static let all: [ShippedStop] = DonneesLivrees.charger("StopCorrections", comme: [ShippedStop].self) ?? []
 
     private static let index: [CleReseau: ShippedStop] = {
         Dictionary(all.filter { $0.line_id == nil }

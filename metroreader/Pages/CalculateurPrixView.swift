@@ -10,8 +10,8 @@ import SwiftUI
 /// autrement : en Liberté+, ou sous un Navigo mois ou annuel.
 ///
 /// Il s'ouvre depuis la fiche de la carte : chaque Navigo a ses trajets. Les
-/// prix des forfaits, eux, valent pour toutes les cartes et se règlent dans
-/// les Réglages. Les trajets se rangent une fois, hors du fil principal ; les
+/// prix des forfaits, eux, valent pour toutes les cartes et se règlent au bas de
+/// la page. Les trajets se rangent une fois, hors du fil principal ; les
 /// prix se relisent à chaque retour sur la page.
 struct CalculateurPrixView: View {
     let events: [[String: Any]]
@@ -64,7 +64,15 @@ struct CalculateurPrixView: View {
             }
 
             Section {
-                Text("Tarifs IDFM au 1er janvier \(String(TarifsIDFM.annee)), plein tarif : Liberté+ \(enEuros(TarifsIDFM.libertePlusRail)) en métro-train-RER et \(enEuros(TarifsIDFM.libertePlusSurface)) en bus-tram, Navigo mois \(enEuros(TarifsIDFM.navigoMois)), Navigo annuel \(enEuros(TarifsIDFM.navigoAnnuel)). L'estimation Liberté+ compte les correspondances : 2 h dans le rail sans sortir, sauf par la voie publique, et 1 h 30 entre bus et tram. Les liaisons aéroport et le tarif réduit n'y sont pas. Le prix de ton forfait se règle dans Réglages › Prix des forfaits.")
+                NavigationLink {
+                    PrixDesForfaitsView()
+                } label: {
+                    Label("Prix des forfaits", systemImage: "tag")
+                }
+            }
+
+            Section {
+                Text("Tarifs IDFM au 1er janvier \(String(TarifsIDFM.annee)), plein tarif : Liberté+ \(enEuros(TarifsIDFM.libertePlusRail)) en métro-train-RER et \(enEuros(TarifsIDFM.libertePlusSurface)) en bus-tram, Navigo mois \(enEuros(TarifsIDFM.navigoMois)), Navigo annuel \(enEuros(TarifsIDFM.navigoAnnuel)). L'estimation Liberté+ compte les correspondances : 2 h dans le rail sans sortir, sauf par la voie publique, et 1 h 30 entre bus et tram. Les liaisons aéroport et le tarif réduit n'y sont pas.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

@@ -64,7 +64,7 @@ struct IdentifyLineSheet: View {
                 } header: {
                     Text("Ce que la carte annonce")
                 } footer: {
-                    Text("Aucune ligne du référentiel ne porte ce numéro de course chez cet exploitant. En la nommant, tu l'ajoutes au journal, consultable depuis Réglages › Données.")
+                    Text("Aucune ligne du référentiel ne porte ce numéro de course chez cet exploitant. En la nommant, tu l'ajoutes au journal, consultable depuis Réglages › Données arrêts & lignes.")
                 }
 
                 if let releve = gps.fix(for: eventDate) {

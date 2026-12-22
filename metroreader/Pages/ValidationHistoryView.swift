@@ -41,8 +41,11 @@ struct ValidationHistoryView: View {
     /// montrés restent, et le bas de la liste dit qu'il en vient d'autres.
     @State private var chargementDeTout = false
 
-    /// Le prix sous chaque trajet, quand on l'a demandé.
-    @AppStorage(PrixSettings.afficher) private var afficherPrix = false
+    /// Le prix sous chaque trajet, quand on l'a demandé. Son interrupteur vit
+    /// dans le mode debug : hors de lui, un ancien choix ne compte plus.
+    @AppStorage(PrixSettings.afficher) private var prixDemandes = false
+    @AppStorage(ModeDebug.deverrouille) private var modeDebug = false
+    private var afficherPrix: Bool { prixDemandes && modeDebug }
     /// Les trajets de toute la carte, chiffrés : la part d'un forfait se compte
     /// sur le mois entier, pas sur la semaine affichée.
     @State private var chiffrage: ChiffrageDesTrajets?

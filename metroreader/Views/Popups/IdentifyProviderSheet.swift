@@ -61,7 +61,7 @@ struct IdentifyProviderSheet: View {
                 } header: {
                     Text("Ce que la carte annonce")
                 } footer: {
-                    Text("Aucun libellé ne répond à ce numéro d'exploitant. En le nommant, tu l'ajoutes au journal, consultable depuis Réglages › Données.")
+                    Text("Aucun libellé ne répond à ce numéro d'exploitant. En le nommant, tu l'ajoutes au journal, consultable depuis Réglages › Données arrêts & lignes.")
                 }
 
                 Section {
