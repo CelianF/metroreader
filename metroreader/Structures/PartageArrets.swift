@@ -25,6 +25,9 @@ actor PartageArrets {
 
     /// Éteint par défaut : rien ne part ni n'arrive sans un oui.
     static let settingKey = "partageArrets"
+    /// Vrai une fois la question posée : par la présentation, par l'écran de
+    /// mise à jour, ou par les Réglages.
+    static let demandeKey = "partageArretsDemande"
     /// Vrai quand le serveur a écarté cet appareil.
     static let banniKey = "partageArretsBanni"
     /// Combien d'arrêts de cet iPhone sont sur le serveur.

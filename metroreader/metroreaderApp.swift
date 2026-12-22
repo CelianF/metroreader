@@ -8,6 +8,10 @@ struct ContentView: View {
     #endif
     @State private var selectedTab = 0
     @AppStorage(Visite.termineeKey) private var onboardingTermine = false
+    @AppStorage(PartageArrets.settingKey) private var partageArrets = false
+    @AppStorage(PartageArrets.demandeKey) private var partageDemande = false
+    /// Le lancement a décidé quoi montrer : la présentation, le partage, ou rien.
+    @State private var accueilDecide = false
     @ObservedObject private var visite = Visite.shared
     @State private var lastScanTabTap: Date?
     @Environment(\.scenePhase) private var scenePhase
@@ -66,7 +70,8 @@ struct ContentView: View {
         // Avant que la présentation démarre, et pendant ses pages pleines :
         // l'app ne doit pas transparaître.
         .overlay {
-            if visiteAVenir || Visite.pagesPleines.contains(visite.etape ?? .scan) {
+            if visiteAVenir || (partageAProposer && !accueilDecide)
+                || Visite.pagesPleines.contains(visite.etape ?? .scan) {
                 Color(.systemBackground).ignoresSafeArea()
             }
         }
@@ -107,7 +112,14 @@ struct ContentView: View {
             // posée au-dessus. Le Duo, avec sa barre et ses deux écrans, garde
             // l'app telle quelle.
             FenetreDeVisite.installer(nfcReader: nfcReader, historyManager: historyManager)
-            if visiteAVenir { visite.commencer() }
+            if visiteAVenir {
+                visite.commencer()
+            } else if partageAProposer, !actionsRapides.scanDemande, !nfcReader.isScanning {
+                // Une lecture demandée depuis l'icône passe devant : la question
+                // attend le lancement suivant.
+                visite.proposerLePartage()
+            }
+            accueilDecide = true
         }
         // Le tour commence sur l'écran de scan, vide.
         .onChange(of: visite.etape) { _, etape in
@@ -283,6 +295,17 @@ struct ContentView: View {
     private var visiteAVenir: Bool {
         #if os(iOS)
         !onboardingTermine && visite.etape == nil && !Duo.estUnDuo && classeHorizontale != .regular
+        #else
+        false
+        #endif
+    }
+
+    /// L'app vient d'être mise à jour : la présentation est déjà vue, et la
+    /// question du partage n'a jamais été posée.
+    private var partageAProposer: Bool {
+        #if os(iOS)
+        onboardingTermine && !partageDemande && !partageArrets && visite.etape == nil
+            && !Duo.estUnDuo && classeHorizontale != .regular
         #else
         false
         #endif

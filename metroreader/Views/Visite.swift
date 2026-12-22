@@ -58,6 +58,10 @@ final class Visite: ObservableObject {
     enum Demande { case renommer, image, ouvrirDemo, calculateur, voyages, carteEnGrand }
     @Published var demande: Demande?
 
+    /// La page du partage jouée seule, après une mise à jour, pour qui a déjà
+    /// vu la présentation.
+    private(set) var partageSeul = false
+
     var active: Bool { etape != nil }
 
     /// Les premières étapes tiennent l'écran : les onglets n'ont rien à y faire.
@@ -72,9 +76,20 @@ final class Visite: ObservableObject {
         // Vue une fois, et une seule : même interrompue, elle ne reviendra pas
         // au lancement suivant. Les Réglages la rejouent en mode debug.
         UserDefaults.standard.set(true, forKey: Self.termineeKey)
+        // Elle pose aussi la question du partage : inutile de la reposer ensuite.
+        UserDefaults.standard.set(true, forKey: PartageArrets.demandeKey)
+        partageSeul = false
         carteMontree = nil
         masquee = false
         withAnimation(.easeInOut(duration: 0.3)) { etape = .bienvenue }
+    }
+
+    /// Après une mise à jour : la seule question du partage, puis l'app. Elle
+    /// revient au lancement suivant tant qu'on n'y a pas répondu.
+    func proposerLePartage() {
+        partageSeul = true
+        masquee = false
+        withAnimation(.easeInOut(duration: 0.3)) { etape = .partage }
     }
 
     func aller(_ suivante: Etape) {
@@ -84,6 +99,7 @@ final class Visite: ObservableObject {
     /// L'étape qui suit, en sautant celles que la carte lue n'a pas de quoi
     /// montrer.
     func suivante() {
+        if partageSeul { return terminer() }
         guard let etape, let i = Etape.allCases.firstIndex(of: etape) else { return }
         let reste = Etape.allCases.dropFirst(i + 1)
         guard let prochaine = reste.first(where: { !aSauter($0) }) else { return terminer() }
@@ -458,18 +474,20 @@ struct VoileDeVisite: View {
                         ("Activer la localisation", activerLaPosition),
                         ("Plus tard", { visite.suivante() }))
             case .partage:
-                return ("person.2.fill", "On partage les arrêts ?",
-                        "Quand tu nommes un arrêt inconnu, les autres le reçoivent, et toi tu reçois les leurs.\n\nC'est anonyme et chiffré. Ni ta carte, ni tes horaires, ni ta position ne partent, et personne ne peut reconstituer tes arrêts ou tes trajets depuis le serveur.",
-                        ("Oui, envoyer et recevoir", {
-                            partageArrets = true
-                            Task { await PartageArrets.shared.synchroniser() }
-                            visite.suivante()
-                        }),
-                        ("Non, rien du tout", {
-                            partageArrets = false
-                            Task { await PartageArrets.shared.eteindre() }
-                            visite.suivante()
-                        }))
+                let repondre = { (oui: Bool) in
+                    UserDefaults.standard.set(true, forKey: PartageArrets.demandeKey)
+                    partageArrets = oui
+                    Task {
+                        if oui { await PartageArrets.shared.synchroniser() }
+                        else { await PartageArrets.shared.eteindre() }
+                    }
+                    visite.suivante()
+                }
+                let reglages = visite.partageSeul ? "\n\nTu peux changer d'avis dans les Réglages." : ""
+                return ("person.2.fill", visite.partageSeul ? "Nouveau : on partage les arrêts ?" : "On partage les arrêts ?",
+                        "Quand tu nommes un arrêt inconnu, les autres le reçoivent, et toi tu reçois les leurs.\n\nC'est anonyme et chiffré. Ni ta carte, ni tes horaires, ni ta position ne partent, et personne ne peut reconstituer tes arrêts ou tes trajets depuis le serveur." + reglages,
+                        ("Oui, envoyer et recevoir", { repondre(true) }),
+                        ("Non, rien du tout", { repondre(false) }))
             default:
                 return ("wave.3.forward", "NaviReader",
                         "NaviReader lit ta carte Navigo : forfait, derniers passages et heures de validation.",

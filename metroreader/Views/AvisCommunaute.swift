@@ -75,6 +75,8 @@ struct PartageArretsSection: View {
                 Label("Partager les arrêts", systemImage: "person.2")
             }
             .onChange(of: actif) { _, allume in
+                // Le choix est fait : l'écran de mise à jour n'a plus à le demander.
+                UserDefaults.standard.set(true, forKey: PartageArrets.demandeKey)
                 // Rallumer redemande au serveur, qui a pu lever un blocage.
                 if allume { banni = false }
                 Task {
