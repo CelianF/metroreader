@@ -62,15 +62,15 @@ struct AvisCommunaute: View {
 
 /// Les tables que le serveur corrige, reçues avec ou sans le partage.
 struct PatchsOfficielsSection: View {
-    // Lus pour que l'interrupteur suive le partage tant qu'on n'y a pas touché.
-    @AppStorage(DonneesServeur.settingKey) private var choix: Bool?
-    @AppStorage(PartageArrets.settingKey) private var partage = false
+    // Allumé d'origine, comme le lit `DonneesServeur.actif`.
+    @AppStorage(DonneesServeur.settingKey) private var actif = true
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { choix ?? partage }, set: { choix = $0; appliquer() })) {
+            Toggle(isOn: $actif) {
                 Label("Patchs officiels", systemImage: "checkmark.arrow.trianglehead.counterclockwise")
             }
+            .onChange(of: actif) { appliquer() }
         } footer: {
             Text("Reçoit les corrections, prix et forfaits publiés par les développeurs, sans attendre une mise à jour de l'app. Rien de toi ne part. Un patch s'applique au lancement suivant.")
         }

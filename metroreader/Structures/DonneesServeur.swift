@@ -10,19 +10,17 @@ import Foundation
 /// Les tables que le serveur change sans mise à jour de l'app : un prix, un
 /// forfait, une correction, ou n'importe quel fichier de Data.
 ///
-/// Ce sont les « patchs officiels ». Le partage des arrêts les reçoit d'office ;
-/// sans lui, un réglage à part les accepte seuls, et n'envoie rien. Refusés,
-/// rien ne se télécharge.
+/// Ce sont les « patchs officiels », reçus par tous, partage des arrêts ou non :
+/// on n'y envoie rien de soi. Un réglage les refuse, et rien ne se télécharge.
 ///
 /// Reçue, une table remplace en bloc celle du bundle, qui reste le secours. Les tables ne se lisent qu'une fois,
 /// une version reçue sert donc au lancement suivant.
 enum DonneesServeur {
     static let settingKey = "patchsOfficiels"
 
-    /// Tant qu'on n'y a pas touché, le réglage suit la réponse au partage : un
-    /// « non, rien du tout » vaut aussi pour les patchs.
+    /// Allumé d'origine : `bool(forKey:)` lirait « non » tant qu'on n'y a pas touché.
     static var actif: Bool {
-        UserDefaults.standard.object(forKey: settingKey) as? Bool ?? PartageArrets.actif
+        UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true
     }
 
     /// Les tables reçues, qui remplacent celles de l'app.

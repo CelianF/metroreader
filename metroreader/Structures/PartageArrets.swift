@@ -23,7 +23,8 @@ import Security
 actor PartageArrets {
     static let shared = PartageArrets()
 
-    /// Éteint par défaut : rien ne part ni n'arrive sans un oui.
+    /// Éteint par défaut : aucun arrêt ne part ni n'arrive sans un oui. Les patchs
+    /// officiels, eux, ont leur réglage : voir `DonneesServeur`.
     static let settingKey = "partageArrets"
     /// Vrai une fois la question posée : par la présentation, par l'écran de
     /// mise à jour, ou par les Réglages.

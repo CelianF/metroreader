@@ -487,7 +487,7 @@ struct VoileDeVisite: View {
                 return ("person.2.fill", visite.partageSeul ? "Nouveau : on partage les arrêts ?" : "On partage les arrêts ?",
                         "Quand tu nommes un arrêt inconnu, les autres le reçoivent, et toi tu reçois les leurs.\n\nC'est anonyme et chiffré. Ni ta carte, ni tes horaires, ni ta position ne partent, et personne ne peut reconstituer tes arrêts ou tes trajets depuis le serveur." + reglages,
                         ("Oui, envoyer et recevoir", { repondre(true) }),
-                        ("Non, rien du tout", { repondre(false) }))
+                        ("Non, ne rien partager", { repondre(false) }))
             default:
                 return ("wave.3.forward", "NaviReader",
                         "NaviReader lit ta carte Navigo : forfait, derniers passages et heures de validation.",
