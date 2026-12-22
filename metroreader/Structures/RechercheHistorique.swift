@@ -129,6 +129,7 @@ final class IndexDeRecherche: ObservableObject {
         h.combine(journal.stops.count)
         h.combine(journal.lines.count)
         h.combine(journal.providers.count)
+        h.combine(ArretsCommunaute.shared.nombre)
         return h.finalize()
     }
 

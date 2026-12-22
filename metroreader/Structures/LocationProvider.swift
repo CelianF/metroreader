@@ -185,6 +185,15 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         return (position, accuracy)
     }
 
+    /// La position relevée au scan tombe-t-elle sur cet arrêt ? Nil sans relevé
+    /// utilisable, ou sans coordonnées. Une gare s'étend plus qu'un poteau de
+    /// bus, et rien d'autre n'est à portée.
+    func confirme(lat: Double?, lon: Double?, mode: String, eventDate: Date?) -> Bool? {
+        guard let releve = fix(for: eventDate), let lat, let lon, lat != 0 || lon != 0 else { return nil }
+        let rayon: CLLocationDistance = NavigoStations.numeroteParLigne(mode) ? 400 : 1000
+        return releve.position.distance(toLatitude: lat, longitude: lon) < rayon
+    }
+
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         authorization = manager.authorizationStatus
         switch manager.authorizationStatus {

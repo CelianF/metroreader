@@ -39,6 +39,7 @@ enum DonneesLivrees {
         LineStops.prechauffer()
         LineCorrections.prechauffer()
         GateCorrections.prechauffer()
+        _ = ArretsCommunaute.shared
         _ = ProviderCatalog.findProvider(0)
         _ = TariffCatalog.find(0)
     }

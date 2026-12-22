@@ -136,6 +136,9 @@ struct StopReport: Identifiable, Codable, Equatable {
     var lat: Double?
     var lon: Double?
     var source: SourceSaisie? = nil
+    /// La position relevée au scan tombait sur cet arrêt : choisi dans une
+    /// liste et confirmé par elle, c'est ce qu'il y a de plus sûr.
+    var confirmeParGPS: Bool? = nil
 
     var hasCoordinates: Bool { lat != nil && lon != nil }
 }
@@ -395,6 +398,7 @@ final class ManualEntries: ObservableObject {
         stops.insert(report, at: 0)
         rebuild()
         persistStops()
+        partager()
     }
 
     func save(_ entry: LineEntry) {
@@ -413,12 +417,25 @@ final class ManualEntries: ObservableObject {
         persistProviders()
     }
 
+    /// Prévient le partage qu'une saisie a changé. Il ne fait rien sans l'accord
+    /// donné dans la présentation ou les Réglages.
+    private func partager() {
+        guard PartageArrets.actif else { return }
+        Task { await PartageArrets.shared.prevoir() }
+    }
+
+    /// Les arrêts de la communauté ont changé : les écrans qui observent le
+    /// journal se redessinent.
+    func signalerLaCommunaute() { revision += 1 }
+
     func rename(stop id: UUID, to name: String) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         stops[i].stationName = name
         stops[i].source = .manuelle
+        stops[i].confirmeParGPS = nil
         rebuild()
         persistStops()
+        partager()
     }
 
     /// Tous les codes rangés sous un même nom suivent la correction.
@@ -434,11 +451,13 @@ final class ManualEntries: ObservableObject {
         for i in stops.indices where cibles.contains(stops[i].id) {
             stops[i].stationName = name
             stops[i].source = .manuelle
+            stops[i].confirmeParGPS = nil
             touche = true
         }
         guard touche else { return }
         rebuild()
         persistStops()
+        partager()
     }
 
     func rename(line id: UUID, to name: String) {
@@ -450,6 +469,10 @@ final class ManualEntries: ObservableObject {
     }
 
     func delete(stop id: UUID) {
+        if let parti = stops.first(where: { $0.id == id }) {
+            // Une saisie reniée ne doit pas continuer de compter chez les autres.
+            Task { await PartageArrets.shared.oublier(parti) }
+        }
         stops.removeAll { $0.id == id }
         rebuild()
         persistStops()

@@ -166,6 +166,18 @@ struct ResolvedEvent {
                                                mode: lookupMode, route: routeNumber)
     }
 
+    /// Ce que la communauté dit de cet arrêt, quand personne de plus sûr ne l'a
+    /// nommé : ni le référentiel, ni l'utilisateur, ni une correction livrée.
+    var communaute: ArretCommunaute? {
+        guard let locationId, !isStopIgnored,
+              NavigoStations.find(providerId, routeNumber, locationId, lookupMode) == nil,
+              ManualEntries.shared.stopReport(provider: providerId, location: locationId,
+                                              mode: lookupMode, route: routeNumber) == nil,
+              StopCorrections.find(providerId, locationId, lookupMode, course: routeNumber) == nil
+        else { return nil }
+        return ArretsCommunaute.shared.find(providerId, locationId, lookupMode, course: routeNumber)
+    }
+
     /// Ni la table des lignes ni les cas particuliers n'ont donné de nom : ce
     /// qui s'affiche est le numéro de course brut.
     var isLineUnidentified: Bool {

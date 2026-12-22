@@ -303,13 +303,18 @@ func interpretLocationId(_ locationIdBitString: String, _ eventCodeBitstring: St
         if let livre = StopCorrections.find(eventServiceProviderId, value, eventTransport, course: routeNumber) {
             return livre
         }
+        // Ou des autres utilisateurs, en dernier recours.
+        if let partage = ArretsCommunaute.shared.find(eventServiceProviderId, value, eventTransport,
+                                                      course: routeNumber)?.station {
+            return partage
+        }
         return NavigoStationInfo.init(name: "\(value)", provider_id: eventServiceProviderId, line_id: nil, location_id: value, mode: eventTransport, lat: 0, lon: 0, found: false)
     }
     return station
 }
 
 /// D'où vient l'arrêt de `interpretLocationId` : le même chemin, dans le même
-/// ordre — référentiel, saisie, correction livrée.
+/// ordre — référentiel, saisie, correction livrée, communauté.
 func provenanceArret(_ locationIdBitString: String, _ eventCodeBitstring: String, _ eventServiceProviderBitstring: String, _ routeNumberBitstring: String?) -> String {
     guard let value = Int(locationIdBitString, radix: 2) else { return "Pas de code de lieu" }
 
@@ -327,6 +332,9 @@ func provenanceArret(_ locationIdBitString: String, _ eventCodeBitstring: String
     }
     if StopCorrections.find(eventServiceProviderId, value, eventTransport, course: routeNumber) != nil {
         return "Correction livrée"
+    }
+    if let partage = ArretsCommunaute.shared.find(eventServiceProviderId, value, eventTransport, course: routeNumber) {
+        return "Communauté, \(partage.libelle)"
     }
     return "Aucune : le code brut"
 }

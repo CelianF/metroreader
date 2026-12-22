@@ -25,7 +25,7 @@ final class Visite: ObservableObject {
     static let termineeKey = "onboardingTermine"
 
     enum Etape: Int, CaseIterable {
-        case bienvenue, historique, localisation, scan
+        case bienvenue, historique, localisation, partage, scan
         case contrat, evenements, speciaux, personnaliser
         case ongletHistorique, carteDemo, calculateur, pageCalculateur
         case reconstituer, voyages, apercuCarte, carteEnGrand
@@ -62,11 +62,11 @@ final class Visite: ObservableObject {
 
     /// Les premières étapes tiennent l'écran : les onglets n'ont rien à y faire.
     var cacheLesOnglets: Bool {
-        [.bienvenue, .historique, .localisation, .scan].contains(etape)
+        [.bienvenue, .historique, .localisation, .partage, .scan].contains(etape)
     }
 
     /// Les pages pleines du début, qui cachent l'app entière.
-    static let pagesPleines: [Etape] = [.bienvenue, .historique, .localisation]
+    static let pagesPleines: [Etape] = [.bienvenue, .historique, .localisation, .partage]
 
     func commencer() {
         // Vue une fois, et une seule : même interrompue, elle ne reviendra pas
@@ -374,6 +374,7 @@ struct VoileDeVisite: View {
     @ObservedObject private var gps = LocationProvider.shared
     @AppStorage(HistoryManager.settingKey) private var isHistoryEnabled = false
     @AppStorage(LocationProvider.settingKey) private var locateOnScan = false
+    @AppStorage(PartageArrets.settingKey) private var partageArrets = false
 
     /// Le trou où une touche passe à l'app, lu par la fenêtre.
     static var trouCliquable: CGRect?
@@ -453,9 +454,22 @@ struct VoileDeVisite: View {
                         ("Non merci", { visite.suivante() }))
             case .localisation:
                 return ("location.fill", "Localisation",
-                        "Certaines lignes de bus ne partagent pas leurs arrêts publiquement. Avec ta position GPS au moment du scan, l'app te propose de retenir cet arrêt pour tes prochains scans.\n\nToutes les données sont stockées en local, rien ne quitte ton téléphone.",
+                        "Certaines lignes de bus ne partagent pas leurs arrêts publiquement. Avec ta position GPS au moment du scan, l'app te propose de retenir cet arrêt pour tes prochains scans.\n\nTa position reste sur ton téléphone.",
                         ("Activer la localisation", activerLaPosition),
                         ("Plus tard", { visite.suivante() }))
+            case .partage:
+                return ("person.2.fill", "On partage les arrêts ?",
+                        "Quand tu nommes un arrêt inconnu, les autres le reçoivent, et toi tu reçois les leurs.\n\nC'est anonyme et chiffré. Ni ta carte, ni tes horaires, ni ta position ne partent, et personne ne peut reconstituer tes arrêts ou tes trajets depuis le serveur.",
+                        ("Oui, envoyer et recevoir", {
+                            partageArrets = true
+                            Task { await PartageArrets.shared.synchroniser() }
+                            visite.suivante()
+                        }),
+                        ("Non, rien du tout", {
+                            partageArrets = false
+                            Task { await PartageArrets.shared.eteindre() }
+                            visite.suivante()
+                        }))
             default:
                 return ("wave.3.forward", "NaviReader",
                         "NaviReader lit ta carte Navigo : forfait, derniers passages et heures de validation.",
@@ -609,7 +623,7 @@ struct VoileDeVisite: View {
     private func bulle(_ etape: Visite.Etape) -> Bulle {
         switch etape {
         // Pages pleines et accueil de l'app : pas de bulle.
-        case .bienvenue, .historique, .localisation, .scan:
+        case .bienvenue, .historique, .localisation, .partage, .scan:
             return Bulle(titre: "", texte: "")
         case .personnaliser:
             // Sans historique, la carte n'est rangée nulle part : rien à nommer.

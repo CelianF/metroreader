@@ -199,12 +199,30 @@ struct IdentifyStopSheet: View {
                     }
                 }
 
+                if let avis = ArretsCommunaute.shared.find(providerId, locationId, mode, course: routeNumber) {
+                    Section {
+                        ForEach(avis.noms ?? [avis.nom].compactMap { $0 }, id: \.self) { nom in
+                            Button {
+                                enregistrer(nom: nom, lat: avis.lat, lon: avis.lon, source: .backend)
+                            } label: {
+                                Text(nom).foregroundStyle(.primary)
+                            }
+                        }
+                    } header: {
+                        Text("Proposé par la communauté")
+                    } footer: {
+                        Text("Nom \(avis.libelle). Le choisir donne aussi ton avis.")
+                    }
+                }
+
                 if !dejaNommes.isEmpty {
                     Section {
                         ForEach(dejaNommes) { report in
                             Button {
                                 enregistrer(nom: report.stationName, reference: report.referenceId,
-                                            lat: report.lat, lon: report.lon, source: .ligne)
+                                            lat: report.lat, lon: report.lon,
+                                            // Un nom tapé hier reste un nom tapé.
+                                            source: report.source == .gps ? .ligne : report.source)
                             } label: {
                                 HStack {
                                     Text(report.stationName).foregroundStyle(.primary)
@@ -307,7 +325,7 @@ struct IdentifyStopSheet: View {
 
     private func enregistrer(nom: String, reference: Int? = nil,
                              lat: Double? = nil, lon: Double? = nil,
-                             source: SourceSaisie) {
+                             source: SourceSaisie?) {
         guard !nom.isEmpty else { return }
         journal.save(StopReport(
             id: UUID(),
@@ -321,7 +339,8 @@ struct IdentifyStopSheet: View {
             referenceId: reference,
             lat: lat,
             lon: lon,
-            source: source
+            source: source,
+            confirmeParGPS: gps.confirme(lat: lat, lon: lon, mode: mode, eventDate: eventDate)
         ))
         dismiss()
     }

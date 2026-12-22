@@ -135,7 +135,10 @@ struct ContentView: View {
                 Persistance.attendre()
             }
             // Une notification d'iCloud a pu se perdre pendant l'absence.
-            if phase == .active { historyManager.rafraichirICloud() }
+            if phase == .active {
+                historyManager.rafraichirICloud()
+                Task { await PartageArrets.shared.synchroniser() }
+            }
             #if os(iOS)
             lancerLeScanDemande()
             #endif

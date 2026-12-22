@@ -196,6 +196,13 @@ struct EventView: View {
                         .padding(.top, 4)
                     }
 
+                    // Nommé par d'autres : on le dit, et on demande un avis.
+                    if let avis = event.communaute {
+                        AvisCommunaute(arret: avis,
+                                       confirmer: { confirmer(avis, pour: event) },
+                                       corriger: { identifying = .stop })
+                    }
+
                     if let resultat = interpretEventResult(of: eventInfo) {
                         Text(resultat)
                             .brut(getKey(eventInfo, "EventResult"), si: brut)
@@ -584,7 +591,29 @@ struct EventView: View {
             referenceId: nil,
             lat: lat,
             lon: lon,
-            source: .gps
+            source: .gps,
+            confirmeParGPS: true
+        ))
+    }
+
+    /// Reprend à son compte le nom de la communauté.
+    private func confirmer(_ avis: ArretCommunaute, pour event: ResolvedEvent) {
+        guard let locationId = event.locationId, let nom = avis.nom else { return }
+        entries.save(StopReport(
+            id: UUID(),
+            date: Date(),
+            providerId: event.providerId,
+            locationId: locationId,
+            mode: event.lookupMode,
+            routeNumber: event.routeNumber,
+            lineName: event.routeName,
+            stationName: nom,
+            referenceId: nil,
+            lat: avis.lat,
+            lon: avis.lon,
+            source: .backend,
+            confirmeParGPS: gps.confirme(lat: avis.lat, lon: avis.lon, mode: event.lookupMode,
+                                         eventDate: eventInstant)
         ))
     }
 

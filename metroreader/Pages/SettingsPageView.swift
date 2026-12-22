@@ -275,6 +275,10 @@ struct SettingsPageView: View {
             }
 
             #if os(iOS)
+            PartageArretsSection()
+            #endif
+
+            #if os(iOS)
             // Derrière le mode debug : la présentation se joue une fois, au
             // premier lancement.
             if modeDebug {
