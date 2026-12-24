@@ -50,7 +50,7 @@ struct CreditsAssetsView: View {
 
             Section {
             } footer: {
-                Text("PassReader est une application indépendante. Elle n'est ni affiliée, ni approuvée, ni soutenue par Île-de-France Mobilités, SNCF Voyageurs, Transilien SNCF ou la RATP.")
+                Text("NaviReader est une application indépendante. Elle n'est ni affiliée, ni approuvée, ni soutenue par Île-de-France Mobilités, SNCF Voyageurs, Transilien SNCF ou la RATP.")
             }
         }
         .navigationTitle("Assets")

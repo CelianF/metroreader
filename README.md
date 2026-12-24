@@ -1,4 +1,4 @@
-#  PassReader
+# NaviReader
 
 Lisez votre Pass Navigo avec votre iPhone !
 
@@ -16,4 +16,4 @@ Les tables de [`metroreader/Data/`](metroreader/Data/) sont tirées de l'[open d
 
 Base dérivée de jeux sous ODbL, le contenu de `metroreader/Data/` est mis à disposition sous la même licence, l'[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Source : Île-de-France Mobilités.
 
-PassReader est une application indépendante, ni affiliée, ni approuvée par Île-de-France Mobilités.
+NaviReader est une application indépendante, ni affiliée, ni approuvée par Île-de-France Mobilités.
