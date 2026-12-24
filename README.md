@@ -4,6 +4,8 @@ Lisez votre Pass Navigo avec votre iPhone !
 
 <a href='https://testflight.apple.com/join/677yCxME'><img src='https://anotherlens.app/testflight-badge.png' alt='Join the Beta on TestFlight'></a>
 
+[Politique de confidentialité](https://navireader.transiplan.fr/confidentialite/)
+
 ## Données
 
 Les tables de [`metroreader/Data/`](metroreader/Data/) sont tirées de l'[open data Île-de-France Mobilités](https://data.iledefrance-mobilites.fr/), par le générateur [metroreaderdatascript](https://github.com/CelianF/metroreaderdatascript), puis corrigées et enrichies à la main :
