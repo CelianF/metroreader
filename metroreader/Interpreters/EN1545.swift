@@ -221,9 +221,15 @@ func interpretEventResult(_ bitstring: String) -> String {
         // d'entrée, jamais de sortie, contrairement à ce que laissait croire
         // son ancien libellé « Double validation (Sortie) ».
         return "Titre non valable"
+    case 0x35:
+        // 0x35 et 0x45 : libellés empiriques du projet pssi, repris par Navigoat
+        // et navigoreader. Aucune de nos cartes ne les a encore confirmés.
+        return "Abonnement périmé (à confirmer)"
+    case 0x45:
+        return "Double validation (Sortie, à confirmer)"
     default:
-        // Tout code non répertorié, dont 0x34 et 0x35, rencontrés sur des passes
-        // réelles sans qu'on sache encore ce qu'ils signifient.
+        // Tout code non répertorié, dont 0x34, rencontré sur des passes réelles
+        // sans qu'on sache encore ce qu'il signifie.
         return "Événement inconnu (\(String(format: "0x%02X", Int(bitstring, radix: 2) ?? 0))) — à signaler"
     }
 }
