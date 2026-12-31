@@ -20,6 +20,8 @@ struct PastilleLigne: View {
     let texte: String
     var taille: CGFloat = 25
     let noctilien: Bool
+    /// Non nul pour un bus de remplacement, montré par sa bande.
+    var remplacement: Remplacement?
 
     private static let bleuNoctilien = "0F408B"
 
@@ -38,6 +40,7 @@ struct PastilleLigne: View {
     init(_ ligne: NavigoLineInfo, taille: CGFloat = 25) {
         self.init(nom: ligne.name, mode: ligne.mode, fond: ligne.background_color,
                   texte: ligne.text_color, taille: taille, noctilien: ligne.is_noctilien)
+        self.remplacement = Remplacement.pour(ligne.public_id)
     }
 
     /// Ce que la pastille écrit. Un TER porte le nom de sa région — « TER Centre
@@ -49,7 +52,9 @@ struct PastilleLigne: View {
 
     var body: some View {
         let indices = IndicesLignes.images(nom: nom, mode: mode)
-        if indices.isEmpty {
+        if let remplacement {
+            BandeRemplacement(remplacement: remplacement)
+        } else if indices.isEmpty {
             // Le cinquième bas du Noctilien, à la couleur de la ligne : le
             // numéro se pose au-dessus.
             let bande = noctilien ? taille / 5 : 0

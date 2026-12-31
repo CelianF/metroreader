@@ -27,13 +27,17 @@ struct EventPreview: View {
 
     private var event: ResolvedEvent { ResolvedEvent(eventInfo, transition: transition) }
 
+    /// « RER B » ou, pour un bus de remplacement, « Navette Remplacement RER B ».
+    private var titreLigne: String {
+        if let remplacement = Remplacement.pour(event.lineData?.public_id) { return remplacement.libelle }
+        return [event.mode, event.routeName].compactMap { $0 }.joined(separator: " ")
+    }
+
     /// Le mode, la ligne, puis le résultat ou la transition.
     private var sousTitre: String {
-        var texte = event.mode
-        if let routeName = event.routeName { texte += " \(routeName)" }
         let suite = interpretEventResult(of: eventInfo)
             ?? interpretTransitionLabel(event.transition, mode: event.mode)
-        return texte + " - " + suite
+        return titreLigne + " - " + suite
     }
 
     var body: some View {
@@ -53,14 +57,8 @@ struct EventPreview: View {
                         .foregroundColor(Color.gray)
                 }
                 else {
-                    HStack(spacing: 0) {
-                        Text("\(event.mode)")
-                            .fontWeight(.bold)
-                        if let routeName = event.routeName {
-                            Text(" \(routeName)")
-                                .fontWeight(.bold)
-                        }
-                    }
+                    Text(titreLigne)
+                        .fontWeight(.bold)
                     if let resultat = interpretEventResult(of: eventInfo) {
                         Text(resultat)
                             .font(.caption)

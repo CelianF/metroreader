@@ -49,12 +49,15 @@ struct LineIcons: View {
         HStack(spacing: 8) {
             ForEach(presentModes, id: \.self) { mode in
                 HStack(spacing: 4) {
-                    Image(ModeTransport(rawValue: mode)?.pictogramme ?? "mode_bus")
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: size, height: size)
-                        .foregroundStyle(.primary)
+                    // Une bande de remplacement dit « BUS » elle-même.
+                    if !lines(for: mode).allSatisfy({ Remplacement.pour($0.public_id) != nil }) {
+                        Image(ModeTransport(rawValue: mode)?.pictogramme ?? "mode_bus")
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: size, height: size)
+                            .foregroundStyle(.primary)
+                    }
 
                     // Le funiculaire n'a qu'une ligne, que son symbole dit déjà.
                     if ModeTransport(rawValue: mode) != .funiculaire {
